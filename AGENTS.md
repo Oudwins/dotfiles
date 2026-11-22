@@ -21,7 +21,9 @@ home-files/tmx/*
 # automatic skills and manually invoked commands, linked into ~/.agents/skills
 # and ~/.claude/skills by updateSymlinks.sh
 agents/{skills,commands}/*
-# everyday commands: switch, deploy, build, bootstrap, secrets, update, check
+# architecture rules checked by `just lint` (ast-grep), explained in docs/lint.md
+sgconfig.yml lint/{rules,rule-tests}/
+# everyday commands: switch, deploy, build, bootstrap, secrets, update, check, lint
 justfile
 ```
 
@@ -48,6 +50,9 @@ justfile
   user) declares `sops.secrets."<name>"` itself and passes
   `config.sops.secrets."<name>".path`; a module must not declare sops secrets
   from names in its options.
+  The exception is a secret every host reads from the same shared file: the
+  module declares it with `sopsFile = configLib.secretFile "sops/shared/…"`, so
+  hosts don't repeat it.
 - Keep the usual layout for agent tooling too: packages in `pkgs/`, services
   and modules under `modules/`. `roles/agents.nix` imports and wires them;
   a host that wants agents imports that role and sets its options there.
@@ -84,3 +89,7 @@ justfile
   OAuth credentials outside the Stow tree.
 - Paths to files in this repo inside configs use `$HOME/dotfiles/...` style
   absolute paths rather than relative ones.
+- `just lint` enforces the rules above that a linter can check; `docs/lint.md`
+  lists them with examples. Run it after changing Nix files, agent entries or
+  shell scripts. A file in a check's baseline already fails it: fix the file and
+  remove the entry, never add one.
