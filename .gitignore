@@ -31,6 +31,26 @@ home-files/tmx/.agents/.skill-lock.json
 home-files/tmx/.claude/*
 !home-files/tmx/.claude/CLAUDE.md
 !home-files/tmx/.claude/settings.json
+# Codex, Pi and T3 runtime data (sessions, logs, memories, auth, caches); only
+# the listed files are config
+home-files/tmx/.codex/*
+!home-files/tmx/.codex/AGENTS.md
+!home-files/tmx/.codex/config.toml
+home-files/tmx/.pi/agent/*
+!home-files/tmx/.pi/agent/AGENTS.md
+!home-files/tmx/.pi/agent/cliproxyapi.json
+!home-files/tmx/.pi/agent/extensions/
+!home-files/tmx/.pi/agent/keybindings.json
+!home-files/tmx/.pi/agent/mcp.json
+!home-files/tmx/.pi/agent/models.json
+!home-files/tmx/.pi/agent/prompts
+!home-files/tmx/.pi/agent/settings.json
+home-files/tmx/.t3/*
+!home-files/tmx/.t3/userdata/
+home-files/tmx/.t3/userdata/*
+!home-files/tmx/.t3/userdata/client-settings.json
+!home-files/tmx/.t3/userdata/keybindings.json
+!home-files/tmx/.t3/userdata/settings.json
 home-files/tmx/.cli-proxy-api/*
 !home-files/tmx/.cli-proxy-api/personal.yaml
 !home-files/tmx/.cli-proxy-api/work.yaml
