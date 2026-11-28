@@ -46,9 +46,26 @@
     # Selection color
     selection-background = 7aa2f7
   '' + lib.optionalString pkgs.stdenv.isDarwin ''
+    # Mirror alacritty: Option acts as Alt, Command+key sends Meta+key for tmux
+    macos-option-as-alt = true
+    # tmux window switching
+    keybind = cmd+1=esc:1
+    keybind = cmd+2=esc:2
+    keybind = cmd+3=esc:3
+    keybind = cmd+4=esc:4
+    keybind = cmd+5=esc:5
+    keybind = cmd+6=esc:6
+    keybind = cmd+7=esc:7
+    keybind = cmd+8=esc:8
+    keybind = cmd+h=esc:h
+    keybind = cmd+j=esc:j
+    keybind = cmd+l=esc:l
     # sessionizer
     keybind = cmd+k=esc:k
     # droner
     keybind = cmd+p=esc:p
+    # adjacent droner session
+    keybind = cmd+[=esc:[
+    keybind = cmd+]=esc:]
   '';
 }
