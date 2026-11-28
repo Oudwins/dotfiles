@@ -237,6 +237,13 @@ in {
             mkPasswordSecretName "void@${config.my.domain}"
           }.path;
       };
+      # Agent inbox: el@ plus anything prefixed el-
+      "el@${config.my.domain}" = {
+        passwordFile =
+          config.sops.secrets.${mkPasswordSecretName "el@${config.my.domain}"}.path;
+        aliasesRegexp =
+          [ "/^el-.+@${lib.escapeRegex config.my.domain}$/" ];
+      };
 
       # Service notifications (vaultwarden, gitea, grafana, ...)
       ${config.my.smtp.from} = {
