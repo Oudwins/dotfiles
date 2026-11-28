@@ -7,9 +7,32 @@
 {
   programs.aerospace = {
     enable = true;
+    # Home Manager runs AeroSpace as a launchd agent (start at login, kept
+    # alive) and reloads it when the config changes.
+    launchd.enable = true;
     settings = {
-      after-login-command = [ ];
+      config-version = 2;
+      # Workspaces bound below; config-version 1 kept these alive implicitly.
+      persistent-workspaces = [ "1" "2" "3" "4" "5" "6" "7" "8" "9" "term" ];
       after-startup-command = [ ];
+      on-window-detected = [
+        {
+          "if".app-id = "com.google.Chrome";
+          run = "move-node-to-workspace 2";
+        }
+        {
+          "if".app-id = "com.tinyspeck.slackmacgap";
+          run = "move-node-to-workspace 3";
+        }
+        {
+          "if".app-id = "com.t3tools.t3code";
+          run = "move-node-to-workspace 4";
+        }
+        {
+          "if".app-id = "md.obsidian";
+          run = "move-node-to-workspace 5";
+        }
+      ];
       enable-normalization-flatten-containers = true;
       enable-normalization-opposite-orientation-for-nested-containers = true;
       accordion-padding = 30;

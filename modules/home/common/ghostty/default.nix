@@ -48,15 +48,16 @@
   '' + lib.optionalString pkgs.stdenv.isDarwin ''
     # Mirror alacritty: Option acts as Alt, Command+key sends Meta+key for tmux
     macos-option-as-alt = true
-    # tmux window switching
-    keybind = cmd+1=esc:1
-    keybind = cmd+2=esc:2
-    keybind = cmd+3=esc:3
-    keybind = cmd+4=esc:4
-    keybind = cmd+5=esc:5
-    keybind = cmd+6=esc:6
-    keybind = cmd+7=esc:7
-    keybind = cmd+8=esc:8
+    # tmux window switching. Bind the physical keys: Ghostty's default
+    # cmd+digit_N=goto_tab:N bindings outrank plain cmd+N ones.
+    keybind = cmd+digit_1=esc:1
+    keybind = cmd+digit_2=esc:2
+    keybind = cmd+digit_3=esc:3
+    keybind = cmd+digit_4=esc:4
+    keybind = cmd+digit_5=esc:5
+    keybind = cmd+digit_6=esc:6
+    keybind = cmd+digit_7=esc:7
+    keybind = cmd+digit_8=esc:8
     keybind = cmd+h=esc:h
     keybind = cmd+j=esc:j
     keybind = cmd+l=esc:l
