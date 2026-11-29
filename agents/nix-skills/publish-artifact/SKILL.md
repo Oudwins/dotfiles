@@ -5,10 +5,7 @@ description: use when you need to CRUD artifacts which are durable outputs you p
 
 # Publish artifact
 
-Use the `artifact` CLI. This machine's Nix config picks its backend: `s3`
-(an artifacts site) or `claude` (Claude Artifacts on claude.ai). Use the
-default; set `ARTIFACT_BACKEND=s3|claude` only if the user asks for the other
-one. It never falls back from one backend to the other.
+Use the `artifact` CLI.
 
 ```bash
 # A directory: every file is uploaded, hidden files are skipped, relative
