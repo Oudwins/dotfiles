@@ -1,5 +1,5 @@
-# Himalaya 3, the first release with `himalaya mcp`. Drop this once nixpkgs
-# ships 3.x.
+# Himalaya 3, the first release with `himalaya mcp`; overlays/ swaps it in for
+# nixpkgs' himalaya.
 {
   lib,
   rustPlatform,

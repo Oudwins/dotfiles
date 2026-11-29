@@ -7,7 +7,6 @@ pkgs: rec {
   btca = pkgs.callPackage ./btca/package.nix { };
   cli-proxy-api = pkgs.callPackage ./cli-proxy-api/package.nix { };
   executor = pkgs.callPackage ./executor/package.nix { };
-  himalaya = pkgs.callPackage ./himalaya/package.nix { };
   jsonc2json = pkgs.callPackage ./jsonc2json/package.nix { };
   agent-vault = pkgs.callPackage ./agent-vault/package.nix { };
   agent-vault-service = pkgs.callPackage ./agent-vault-service/package.nix { inherit agent-vault; };
