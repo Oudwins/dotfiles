@@ -1,6 +1,6 @@
 ---
 name: publish-artifact
-description: Publish an HTML page, report or other file at a URL the user can open, and list, pull, or follow comments on published artifacts. Use when the user asks to publish, share, host or upload an artifact, to list or download one, to read or watch its comments, or when a visual report would be easier to read in a browser than in the terminal.
+description: use when you need to CRUD artifacts which are durable outputs you produce generally in the form of static assets (html, css, js....)
 ---
 
 # Publish artifact
