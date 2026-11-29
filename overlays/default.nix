@@ -7,6 +7,9 @@
   # You can change versions, add patches, set compilation flags, anything really.
   # https://nixos.wiki/wiki/Overlays
   modifications = final: prev: {
+    # himalaya 3, the first with `himalaya mcp`; nixpkgs has 2.2.1 at most.
+    # Drop once nixpkgs ships 3.x.
+    himalaya = final.callPackage ../pkgs/himalaya/package.nix { };
     # Cached build; see the nixpkgs-collabora input in flake.nix
     collabora-online =
       inputs.nixpkgs-collabora.legacyPackages.${final.stdenv.hostPlatform.system}.collabora-online;

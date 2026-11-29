@@ -34,7 +34,18 @@
 
   sops.defaultSopsFile = configLib.secretFile "sops/hosts/vela.yaml";
 
-  services.executor = { enable = true; };
+  services.executor = {
+    enable = true;
+    himalaya = {
+      email = "el@${config.my.domain}";
+      passwordFile = config.sops.secrets."himalaya/password".path;
+    };
+  };
+  # Executor's container runs as 65532.
+  sops.secrets."himalaya/password" = lib.mkIf config.services.executor.enable {
+    uid = 65532;
+    restartUnits = [ "${config.virtualisation.oci-containers.containers.executor.serviceName}.service" ];
+  };
   sops.secrets."firecrawl/env_file" = { };
   services.firecrawl = {
     enable = true;

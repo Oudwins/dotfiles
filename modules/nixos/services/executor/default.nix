@@ -8,6 +8,7 @@ in
   imports = [
     (configLib.relativeToRoot "modules/nixos/services/containers")
     (configLib.relativeToRoot "modules/nixos/services/nginx")
+    ./himalaya.nix
   ];
 
   options.services.executor = {
