@@ -26,6 +26,17 @@ branch conflicts.
   `watch_pull_request`. The parent owns the PR. Do not watch PRs you are not
   working on.
 - **A wake is news, not a merge decision.** Check the merge gate yourself.
+- **Pick `until` by what you do after CI.** The watch keeps the thread
+  waiting, out of the user's inbox, only for as long as `until` says.
+  - `"checks"`: you hand the PR to the user once it is ready. The thread
+    returns to them when checks finish.
+  - `"merged"`: you keep waiting after CI, for example on a reviewer or the
+    merge queue, and then merge or report. The thread stays waiting until it
+    merges, closes, or you unwatch it.
+
+  Pass `until` on every call. Calling without it keeps the watch's old value,
+  and a new watch starts at `"checks"`. Calling again with a new value
+  updates an existing watch.
 - **Unwatch when you hand off.** A watched thread stays in Working and out of
   the user's inbox. When you stop (ready, blocked, or asking the user a question),
   call `unwatch_pull_request` first. A merge or close ends the watch on its

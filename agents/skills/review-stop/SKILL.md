@@ -24,7 +24,11 @@ comments.
 
 Use one watcher, as described in `babysit-pr`:
 
-- In T3 Code, call `watch_pull_request` and end your turn.
+- In T3 Code, call `watch_pull_request` with `until: "merged"` and end your
+  turn. The thread has to stay waiting until the review comes in, and the
+  default (`"checks"`) sends it back to the user as soon as CI finishes. Once
+  the review arrives you either merge, which ends the watch, or unwatch and
+  report (see below), so the watch lasts until the review, not the merge.
 - Elsewhere, wait with `pr-wait --until any-change`. Start it again after it
   times out or exits on an event that is not the review.
 
