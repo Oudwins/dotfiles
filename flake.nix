@@ -8,6 +8,10 @@
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     # NixOS hosts built with `channel = "unstable"` (iss, iss-dev).
     nixos-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # Collabora Online pinned to the last nixos-26.05 rev where it is cached.
+    # Newer revs wrongly flag its libreoffice as insecure (meant for
+    # libreoffice-still), so Hydra skips it and CI compiles it for hours.
+    nixpkgs-collabora.url = "github:nixos/nixpkgs/774debe7a0d1b496e35677ad955a1011c6ff74f3";
 
     # Private: sops files + soft secrets. SECRETS=/path/to/checkout overrides the pin in `just`.
     secrets = {

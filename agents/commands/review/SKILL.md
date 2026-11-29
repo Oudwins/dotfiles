@@ -17,6 +17,7 @@ Read the relevant companion guidance relative to this skill directory:
 - [Inngest](inngest.md) for Inngest workflows and event handling.
 - [Migrations](migrations.md) for database schema and data migrations.
 - [Feature flags](feature-flags.md) for code that adds or checks feature flags.
+- [Nix](nix.md) for Nix code.
 
 Guides group their rules under Errors and Flags:
 

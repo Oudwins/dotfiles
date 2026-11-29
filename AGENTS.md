@@ -54,6 +54,12 @@ justfile
 - Don't restate values Nix already derives. For example, home-manager sets
   `home.username` and `home.homeDirectory` from `users.users.<name>`, so don't
   set them per host.
+- To swap a package for a different build (another nixpkgs rev, a patched
+  version), override it in `overlays/` (`modifications`) so modules keep using
+  plain `pkgs.<name>` and the option defaults. Pin another nixpkgs rev as its
+  own flake input with a comment saying why and when to unpin. Prefer pinning a
+  rev cache.nixos.org has built over `permittedInsecurePackages`: Hydra doesn't
+  cache insecure packages, so permitting one means compiling it from source.
 - Most application settings are **not managed by Nix**. Store them under
   `home-files/tmx/` using the same relative path they should have in the user's
   home directory. For example, `home-files/tmx/.config/app/config.yaml` becomes

@@ -7,6 +7,9 @@
   # You can change versions, add patches, set compilation flags, anything really.
   # https://nixos.wiki/wiki/Overlays
   modifications = final: prev: {
+    # Cached build; see the nixpkgs-collabora input in flake.nix
+    collabora-online =
+      inputs.nixpkgs-collabora.legacyPackages.${final.stdenv.hostPlatform.system}.collabora-online;
     # example = prev.example.overrideAttrs (oldAttrs: rec {
     # ...
     # });
