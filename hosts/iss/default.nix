@@ -269,6 +269,9 @@ in {
         passwordFile =
           config.sops.secrets.${mkPasswordSecretName "contact@${d.path}"}.path;
         catchAll = [ d.path ];
+        # catchAll only covers receiving; this lets it send as any address too.
+        # No "+" so tagged mail to real accounts (x+tag@) still reaches them.
+        aliasesRegexp = [ "/^[^+]+@${lib.escapeRegex d.path}$/" ];
       };
       "matilda@${d.path}" = {
         passwordFile =
