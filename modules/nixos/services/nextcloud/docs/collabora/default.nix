@@ -2,15 +2,15 @@
   config,
   lib,
   pkgs,
+  inputs,
   ...
 }:
 {
-  # collabora-online is built on libreoffice
-  nixpkgs.config.permittedInsecurePackages = [ "libreoffice-25.04.9-4" ];
-
   # This configuration is based on the one described in this post: https://diogotc.com/blog/collabora-nextcloud-nixos/#deploy-collabora-with-nixos
   services.collabora-online = {
     enable = true;
+    # Cached build; see the nixpkgs-collabora input in flake.nix
+    package = inputs.nixpkgs-collabora.legacyPackages.${pkgs.stdenv.hostPlatform.system}.collabora-online;
     port = 9980; # default
     settings = {
       # Rely on reverse proxy for SSL
