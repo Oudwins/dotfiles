@@ -26,7 +26,6 @@
     (configLib.relativeToRoot "modules/nixos/services/ssl/cloudflare")
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent")
     (configLib.relativeToRoot "modules/nixos/services/executor")
-    (configLib.relativeToRoot "modules/nixos/services/himalaya-mcp")
     (configLib.relativeToRoot "modules/nixos/services/firecrawl")
     (configLib.relativeToRoot "modules/nixos/services/matrix")
     (configLib.relativeToRoot "modules/nixos/services/matrix/whatsapp.nix")
@@ -35,15 +34,17 @@
 
   sops.defaultSopsFile = configLib.secretFile "sops/hosts/vela.yaml";
 
-  services.executor = { enable = true; };
-  # Executor's mail tools; Executor's container runs as 65532.
-  sops.secrets."himalaya/password" = {
+  services.executor = {
+    enable = true;
+    himalaya = {
+      email = "el@${config.my.domain}";
+      passwordFile = config.sops.secrets."himalaya/password".path;
+    };
+  };
+  # Executor's container runs as 65532.
+  sops.secrets."himalaya/password" = lib.mkIf config.services.executor.enable {
     uid = 65532;
     restartUnits = [ "${config.virtualisation.oci-containers.containers.executor.serviceName}.service" ];
-  };
-  services.himalaya-mcp = {
-    email = "el@${config.my.domain}";
-    passwordFile = config.sops.secrets."himalaya/password".path;
   };
   sops.secrets."firecrawl/env_file" = { };
   services.firecrawl = {
