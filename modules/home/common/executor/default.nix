@@ -533,6 +533,17 @@ let
   };
 
   serviceEnvironment = {
+    # Stdio MCPs may be npm-installed; services don't inherit the shell's PATH.
+    PATH = lib.concatStringsSep ":" [
+      "${config.home.homeDirectory}/.npm/bin"
+      (lib.makeBinPath [
+        pkgs.nodejs
+        pkgs.coreutils
+      ])
+      "${config.home.profileDirectory}/bin"
+      "/usr/bin"
+      "/bin"
+    ];
     EXECUTOR_DATA_DIR = cfg.dataDir;
     EXECUTOR_SCOPE_DIR = cfg.scopeDir;
     EXECUTOR_SUPERVISED = "1";

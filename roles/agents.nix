@@ -200,6 +200,13 @@ in
           dataDir = "${config.home.homeDirectory}/.executor";
           scopeDir = "${config.home.homeDirectory}/.executor";
           mcpServers = {
+            browse = {
+              name = "Browse";
+              description = "Control the user's browser through the Browse extension.";
+              transport = "stdio";
+              command = "browse";
+              args = [ "mcp" ];
+            };
             # Figma only allows MCP OAuth for allowlisted clients, and gates dynamic
             # client registration on the client_name string, so we register as
             # "Claude Code". This way Executor's own redirect URI gets registered,
@@ -277,6 +284,7 @@ in
         programs.npm-global.packages = {
           "@anthropic-ai/claude-code" = { };
           "@openai/codex" = { };
+          "@opencode/browse" = { };
           "opencode-ai" = { };
           "@earendil-works/pi-coding-agent".flags = [ "--ignore-scripts" ];
         };
