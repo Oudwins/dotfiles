@@ -7,5 +7,6 @@
     ./alacritty
     ./packages
     ./shell
+    ./spotlight
   ];
 }
