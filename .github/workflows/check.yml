@@ -54,9 +54,12 @@ jobs:
   eval:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       hosts: ${{ steps.changed.outputs.hosts }}
       packages: ${{ steps.changed.outputs.packages }}
+      cache-paths: ${{ steps.cache.outputs.paths }}
+      cache-key: ${{ steps.cache.outputs.key }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -78,6 +81,14 @@ jobs:
           echo "canary.$domain"
       - name: Evaluate every host and package
         run: nix shell nixpkgs#just -c just check | tee "$RUNNER_TEMP/head.txt"
+      # Output paths hash everything that builds them, so the key changes
+      # exactly when one of the cached packages does.
+      - id: cache
+        name: List slow builds to cache
+        run: |
+          paths=$(nix eval --json .#ci.cache --apply 'map (p: p.outPath)')
+          echo "paths=$paths" >> "$GITHUB_OUTPUT"
+          echo "key=$(sha256sum <<<"$paths" | cut -c1-16)" >> "$GITHUB_OUTPUT"
       # A derivation's path hashes everything it imports, so an unchanged
       # "<check> <drvPath>" line means nothing that check depends on changed.
       # PRs diff against their base branch, pushes against the previous push.
@@ -111,6 +122,8 @@ jobs:
     # An empty matrix is an error, so skip the job instead.
     if: needs.eval.outputs.hosts != '[]'
     runs-on: ubuntu-latest
+    # The slowest host (vela) has taken up to 85 minutes.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -130,13 +143,46 @@ jobs:
           [ "$(jq length <<<"$mask")" -gt 0 ] || { echo "No soft-secret values to mask" >&2; exit 1; }
           jq -r '.[] | split("\n")[] | select(length > 0)' <<<"$mask" \
             | while IFS= read -r value; do echo "::add-mask::$value"; done
+      # A binary cache (file://) holding the closures of .#ci.cache. One key
+      # for every host; only a host that has all of them saves it, since a
+      # saved key can't be updated.
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/nix-ci-cache
+          key: nix-ci-cache-${{ needs.eval.outputs.cache-key }}
+          restore-keys: nix-ci-cache-
       - name: Build ${{ matrix.host }}
-        run: nix build --no-link --no-update-lock-file -L .#checks.x86_64-linux.nixos-${{ matrix.host }}
+        run: |
+          nix build --no-link --no-update-lock-file -L \
+            --extra-substituters "file://$HOME/nix-ci-cache?trusted=1" \
+            .#checks.x86_64-linux.nixos-${{ matrix.host }}
+      # Copies .#ci.cache into a fresh cache, so entries from a restore-keys
+      # match don't pile up. The nix daemon (root) may have created files in
+      # the restored directory, hence sudo.
+      - id: collect
+        name: Collect slow builds for the cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          PATHS: ${{ needs.eval.outputs.cache-paths }}
+        run: |
+          mapfile -t built < <(jq -r '.[]' <<<"$PATHS" | while read -r p; do [ -e "$p" ] && echo "$p"; done)
+          [ "${#built[@]}" -eq "$(jq length <<<"$PATHS")" ] || exit 0
+          sudo rm -rf ~/nix-ci-cache
+          nix copy --to "file://$HOME/nix-ci-cache?compression=zstd" "${built[@]}"
+          du -sh ~/nix-ci-cache
+          echo "save=true" >> "$GITHUB_OUTPUT"
+      - if: steps.collect.outputs.save == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/nix-ci-cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   packages:
     needs: eval
     if: needs.eval.outputs.packages != '[]'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31

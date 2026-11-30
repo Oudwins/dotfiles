@@ -9,7 +9,7 @@
   ];
 
   programs.git = {
-    package = pkgs.git.override { withLibsecret = true; };
+    package = pkgs.gitFull;
     settings.credential.helper = "libsecret";
   };
 }

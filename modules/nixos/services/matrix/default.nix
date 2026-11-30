@@ -1,4 +1,4 @@
-{ config, configLib, inputs, lib, pkgs, ... }:
+{ config, configLib, lib, ... }:
 
 let
   port = 6167;
@@ -34,7 +34,6 @@ in
 
     services.matrix-tuwunel = {
       enable = true;
-      package = inputs.tuwunel.packages.${pkgs.stdenv.hostPlatform.system}.default;
       settings.global = {
         address = [ "127.0.0.1" ];
         allow_registration = true;
