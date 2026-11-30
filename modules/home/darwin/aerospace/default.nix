@@ -4,7 +4,25 @@
   lib,
   ...
 }@args:
+let
+  # Gaps match the visible border, so the border fills the gap instead of
+  # overlapping neighbours. The round style centres its stroke on the window
+  # edge and clips the inner half, hence the doubled stroke width below.
+  borderWidth = 6;
+in
 {
+  services.jankyborders = {
+    enable = true;
+    settings = {
+      style = "round";
+      width = 2 * borderWidth;
+      hidpi = "on";
+      active_color = "0xffe2e2e3";
+      # Transparent, so only the focused window gets a border.
+      inactive_color = "0x00000000";
+    };
+  };
+
   programs.aerospace = {
     enable = true;
     # Home Manager runs AeroSpace as a launchd agent (start at login, kept
@@ -44,12 +62,12 @@
         preset = "qwerty";
       };
       gaps = {
-        inner.horizontal = 0;
-        inner.vertical = 0;
-        outer.left = 0;
-        outer.bottom = 0;
-        outer.top = 0;
-        outer.right = 0;
+        inner.horizontal = borderWidth;
+        inner.vertical = borderWidth;
+        outer.left = borderWidth;
+        outer.bottom = borderWidth;
+        outer.top = borderWidth;
+        outer.right = borderWidth;
       };
       mode.main.binding = {
         alt-slash = "layout tiles horizontal vertical";
