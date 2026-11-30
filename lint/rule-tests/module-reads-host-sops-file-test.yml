@@ -1,0 +1,22 @@
+id: module-reads-host-sops-file
+valid:
+  - |
+    { sops.secrets."memos/env_file" = { }; }
+  - |
+    { configLib, ... }:
+    {
+      sops.secrets."tailscale/auth_key".sopsFile = configLib.secretFile "sops/shared/common.yaml";
+    }
+  - |
+    { config, configLib, ... }:
+    {
+      sops.defaultSopsFile = configLib.secretFile "sops/hosts/${config.networking.hostName}.yaml";
+    }
+invalid:
+  - |
+    { configLib, ... }:
+    {
+      sops.secrets."memos/env_file".sopsFile = configLib.secretFile "sops/hosts/faker.yaml";
+    }
+  - |
+    { configLib, ... }: { sops.defaultSopsFile = configLib.secretFile "sops/users/tmx.yaml"; }

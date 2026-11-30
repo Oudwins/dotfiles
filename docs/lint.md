@@ -22,7 +22,7 @@ file, then remove its entry. Never add an entry.
 A single deliberate exception goes on the line above the code instead:
 
 ```nix
-# ast-grep-ignore: nix-reads-ci-skipped-path
+# ast-grep-ignore: module-imports-upward
 ```
 
 ## Architecture rules
@@ -30,26 +30,39 @@ A single deliberate exception goes on the line above the code instead:
 Each rule is one file in `lint/rules/`, with test cases like the examples here
 in `lint/rule-tests/`. `just lint` runs those tests first.
 
-### host-secret-in-module
+### module-reads-host-sops-file
 
-A module under `modules/` takes a host's secret as a file path. The host, user
-or role declares the sops secret and passes its path. The exception is a secret
-every host reads from the same shared file: the module declares that one itself,
-so hosts don't repeat it.
+A module may declare the secrets it needs. Left without a `sopsFile`, a secret
+is read from the sops file of whichever host imports the module; a secret every
+host shares comes from a `sops/shared/` file. A module never names one host's
+or user's file, which would tie it to that machine.
 
 ```nix
-# Bad: modules/nixos/services/memos/default.nix, read from the host's own sops file
-sops.secrets."memos/env_file" = { };
-systemd.services.memos.serviceConfig.EnvironmentFile = config.sops.secrets."memos/env_file".path;
+# Bad: modules/nixos/services/memos/default.nix
+sops.secrets."memos/env_file".sopsFile = configLib.secretFile "sops/hosts/faker.yaml";
 
-# Good: the module only has an option ...
-options.services.memos.environmentFile = lib.mkOption { type = lib.types.path; };
-# ... and hosts/faker/default.nix fills it
+# Good: read from the importing host's own file
 sops.secrets."memos/env_file" = { };
-services.memos.environmentFile = config.sops.secrets."memos/env_file".path;
 
-# Good: modules/nixos/core/tailscale.nix, the same secret on every host
+# Good: the same secret on every host
 sops.secrets."tailscale/auth_key".sopsFile = configLib.secretFile "sops/shared/common.yaml";
+```
+
+### secret-name-from-option
+
+A module declares a secret under a fixed name. It does not take a sops secret
+name as an option and build the declaration from it; if the caller should
+choose the secret, the option is a file path.
+
+```nix
+# Bad
+sops.secrets.${config.services.memos.secretName} = { };
+
+# Good: a fixed name
+sops.secrets."memos/env_file" = { };
+
+# Good: the caller passes a path
+options.services.memos.environmentFile = lib.mkOption { type = lib.types.path; };
 ```
 
 ### secrets-input-outside-lib
@@ -125,22 +138,6 @@ home.homeDirectory = "/home/tmx";
 home.file.".foo".text = config.home.homeDirectory;
 ```
 
-### nix-reads-ci-skipped-path
-
-`.github/workflows/check.yml` does not run for changes under `home-files/`,
-`agents/`, `docs/`, `tests/`, `scripts/`, `infra/`, `assets/`, `ssh/` or
-`lint/`. If Nix reads a file there, a change to it is never built. Move the
-file, or re-include it in the workflow's `paths` and in this rule, as
-`docs/hosts-file` is.
-
-```nix
-# Bad: roles/agents.nix
-agentVaultConfig = lib.importJSON ../home-files/tmx/.config/agent-vault/config.json;
-
-# Good: hosts/nixos/default.nix (re-included in check.yml)
-networking.extraHosts = builtins.readFile ../../docs/hosts-file;
-```
-
 ### command-is-model-invocable
 
 Every `agents/commands/<name>/SKILL.md` disables model invocation. An entry the
@@ -177,7 +174,7 @@ policy:
 
 ## Not checked
 
-These rules from `AGENTS.md` have no linter and still rely on review:
+These rules have no linter and still rely on review:
 
 - No private value (domain, email, address) in a tracked file.
 - No path managed by both Stow and Nix.

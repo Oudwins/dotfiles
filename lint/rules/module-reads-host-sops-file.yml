@@ -1,0 +1,9 @@
+id: module-reads-host-sops-file
+language: nix
+severity: error
+message: A module must not read one host's or user's sops file. Leave `sopsFile` unset to read the importing host's own file, or use a `sops/shared/` file.
+files:
+  - modules/**
+rule:
+  kind: string_expression
+  regex: '^"sops/(hosts|users)/[^$]*"$'
