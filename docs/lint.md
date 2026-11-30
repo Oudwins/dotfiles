@@ -115,6 +115,8 @@ imports = [
 `roles/agents.nix` is the only file that imports the agent modules:
 `modules/shared/cli-proxy-api` and `executor`, `agent-vault`,
 `pr-review-server`, `npm-global` and `t3code` under `modules/home/common/`.
+The exception is `modules/nixos/services/executor`, which runs the executor
+module on a server as its own account.
 
 ```nix
 # Bad: hosts/rizos/home.nix

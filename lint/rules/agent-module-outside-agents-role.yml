@@ -4,6 +4,8 @@ severity: error
 message: roles/agents.nix is the only place the agent modules are imported; import that role instead.
 ignores:
   - roles/agents.nix
+  # Runs the executor module on servers, as its own account.
+  - modules/nixos/services/executor/default.nix
 rule:
   any:
     - kind: path_expression

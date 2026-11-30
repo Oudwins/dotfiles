@@ -410,8 +410,11 @@ let
             "$api_base/api/mcp/servers/$slug/config" >/dev/null
         fi
 
-        if [[ "$(jq --raw-output .needsDefaultConnection <<<"$server")" == true ]]; then
-          payload="$(jq --compact-output '{ owner: "org", name: "default", integration: .slug, template: "none" }' <<<"$server")"
+        # Creating a connection that exists fails, and one without credentials
+        # still takes an (empty) values map.
+        if [[ "$(jq --raw-output .needsDefaultConnection <<<"$server")" == true ]] \
+          && ! request "$api_base/api/connections/org/$slug/default" >/dev/null 2>&1; then
+          payload="$(jq --compact-output '{ owner: "org", name: "default", integration: .slug, template: "none", values: {} }' <<<"$server")"
           request \
             --request POST \
             --data-binary "$payload" \
@@ -549,7 +552,8 @@ let
     EXECUTOR_SUPERVISED = "1";
     EXECUTOR_DISABLE_ANALYTICS = "1";
     EXECUTOR_DISABLE_UPDATE_CHECK = "1";
-  };
+  }
+  // cfg.environment;
 
   launchdCommand = pkgs.writeShellApplication {
     name = "executor-service";
@@ -618,6 +622,15 @@ in
       type = types.attrsOf mcpServerType;
       default = { };
       description = "MCP servers managed declaratively by Executor.";
+    };
+
+    environment = mkOption {
+      type = types.attrsOf types.str;
+      default = { };
+      example = {
+        EXECUTOR_WEB_BASE_URL = "https://executor.example.com";
+      };
+      description = "Extra environment variables for the daemon, such as EXECUTOR_WEB_BASE_URL behind a reverse proxy.";
     };
 
     authTokenFile = mkOption {
