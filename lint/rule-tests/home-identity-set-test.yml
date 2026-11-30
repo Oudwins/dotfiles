@@ -1,0 +1,13 @@
+id: home-identity-set
+valid:
+  - |
+    { users.users.tmx.home = "/home/tmx"; }
+  - |
+    { config, ... }: { home.file.".foo".text = config.home.homeDirectory; }
+invalid:
+  - |
+    { home.username = "tmx"; }
+  - |
+    { config.home.homeDirectory = "/home/tmx"; }
+  - |
+    { home = { homeDirectory = "/home/tmx"; }; }

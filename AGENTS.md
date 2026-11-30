@@ -21,7 +21,9 @@ home-files/tmx/*
 # automatic skills and manually invoked commands, linked into ~/.agents/skills
 # and ~/.claude/skills by updateSymlinks.sh
 agents/{skills,commands}/*
-# everyday commands: switch, deploy, build, bootstrap, secrets, update, check
+# architecture rules checked by `just lint` (ast-grep), explained in docs/lint.md
+sgconfig.yml lint/{rules,rule-tests}/
+# everyday commands: switch, deploy, build, bootstrap, secrets, update, check, lint
 justfile
 ```
 
@@ -30,7 +32,7 @@ justfile
 - Nix configuration lives at the repo root (`flake.nix`, `hosts/`, `modules/`,
   …) and primarily manages packages and services. Modules are imported
   explicitly; importing a module enables it.
-- Per-host values are typed `my.*` options declared in `modules/shared/my.nix`.
+- Per-host values are typed `my.*` options (`modules/shared/my.nix`).
   Private values (domain, email, deploy addresses) come from nix-secrets
   `soft/default.nix` and are applied automatically; a host overrides with a plain
   assignment. Never hardcode private values in this public repo. Domains a host
@@ -42,18 +44,11 @@ justfile
   `services.openssh.ports`, …) are set directly in `hosts/<name>/`, and modules
   read them from there (e.g. `default = config.time.timeZone`).
 - Sops secrets live in nix-secrets under `sops/{hosts,users,shared}/`. Reference
-  them only through `configLib.secretFile "sops/…"`, never by interpolating
-  `inputs.secrets`, which would copy the whole secrets repo into the store.
-- Modules take secrets as file paths, never as sops secret names. The host (or
-  user) declares `sops.secrets."<name>"` itself and passes
-  `config.sops.secrets."<name>".path`; a module must not declare sops secrets
-  from names in its options.
+  them through `configLib.secretFile "sops/…"`.
 - Keep the usual layout for agent tooling too: packages in `pkgs/`, services
   and modules under `modules/`. `roles/agents.nix` imports and wires them;
   a host that wants agents imports that role and sets its options there.
-- Don't restate values Nix already derives. For example, home-manager sets
-  `home.username` and `home.homeDirectory` from `users.users.<name>`, so don't
-  set them per host.
+- Don't restate values Nix already derives.
 - To swap a package for a different build (another nixpkgs rev, a patched
   version), override it in `overlays/` (`modifications`) so modules keep using
   plain `pkgs.<name>` and the option defaults. Pin another nixpkgs rev as its
@@ -69,10 +64,9 @@ justfile
   The script restows `home-files/tmx` and links every agent entry.
 - Agent skills and commands are an exception to the `home-files/` source layout:
   store them in `agents/skills/<name>/` and `agents/commands/<name>/`,
-  respectively. Both use `SKILL.md`; commands also require
-  `disable-model-invocation: true` in its frontmatter and
-  `policy.allow_implicit_invocation: false` in `agents/openai.yaml`. Keep
-  directory names and skill names identical and unique across both folders.
+  respectively. Both use `SKILL.md`; a command also needs an
+  `agents/openai.yaml`. Keep directory names and skill names identical and
+  unique across both folders.
   A skill only some hosts should have (because it needs a tool only they
   install) goes in `agents/nix-skills/<name>/` instead, which updateSymlinks.sh
   skips; the module that installs the tool links it with `home.file`.
@@ -84,3 +78,7 @@ justfile
   OAuth credentials outside the Stow tree.
 - Paths to files in this repo inside configs use `$HOME/dotfiles/...` style
   absolute paths rather than relative ones.
+- `just lint` enforces the rules a linter can check, which are not repeated
+  here; `docs/lint.md` lists them with examples. Run it after changing Nix
+  files, agent entries or shell scripts. A file in a check's baseline already
+  fails it: fix the file and remove the entry, never add one.
