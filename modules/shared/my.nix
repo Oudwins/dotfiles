@@ -110,6 +110,7 @@ in
       gitea = "gitea";
       manager = "manager";
       couchdb = "couchdb";
+      whatsapp = "whatsapp";
     };
 
     # How `just deploy <host>` reaches this machine. null = not deployable remotely.

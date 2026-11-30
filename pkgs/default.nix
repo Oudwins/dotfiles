@@ -14,6 +14,9 @@ pkgs: rec {
   agent-vault-router = pkgs.callPackage ./agent-vault-router/package.nix { };
   pr-review-server = pkgs.callPackage ./pr-review-server/package.nix { };
   t3code = pkgs.callPackage ./t3code/package.nix { };
+  mcp-task-proxy = pkgs.callPackage ./mcp-task-proxy/package.nix { };
+  hermes-mcp-tasks = pkgs.callPackage ./hermes-mcp-tasks/package.nix { };
+  whatsapp-mcp = pkgs.callPackage ./whatsapp-mcp/package.nix { };
 
   # Servers
   manager-server = pkgs.callPackage ./managerio { };

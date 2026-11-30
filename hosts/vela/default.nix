@@ -25,6 +25,7 @@
     (configLib.relativeToRoot "modules/nixos/core/tailscale.nix")
     (configLib.relativeToRoot "modules/nixos/services/ssl/cloudflare")
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent")
+    (configLib.relativeToRoot "modules/nixos/services/whatsapp-mcp")
     (configLib.relativeToRoot "modules/nixos/services/executor")
     (configLib.relativeToRoot "modules/nixos/services/firecrawl")
     (configLib.relativeToRoot "modules/nixos/services/matrix")
