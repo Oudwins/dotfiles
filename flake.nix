@@ -52,7 +52,6 @@
       inputs.nixpkgs.follows = "nixos-unstable";
     };
     hermes-agent.url = "github:NousResearch/hermes-agent/v0.23.3";
-    tuwunel.url = "github:matrix-construct/tuwunel/v1.9.3";
 
     # Darwin-specific inputs
     darwin = {
@@ -186,5 +185,11 @@
 
       # Soft-secret values CI must mask before printing anything.
       ci.mask = inputs.secrets.soft.mask;
+      # Slow builds cache.nixos.org doesn't serve, kept in CI's GitHub Actions
+      # cache. Packages only: host config holds soft-secret values.
+      ci.cache = with self.nixosConfigurations.vela; [
+        config.services.hermes-agent.package
+        pkgs.himalaya
+      ];
     };
 }

@@ -20,7 +20,6 @@
     unstable.qbittorrent
     gimp
     kdePackages.okular
-    rustdesk
     calibre
     librewolf
     google-chrome
