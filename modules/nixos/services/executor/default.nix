@@ -37,6 +37,8 @@ in
       # Executor is a home-manager user service; run it without a login.
       linger = true;
     };
+    # Home-manager activation talks to the Nix daemon, which servers limit to @wheel.
+    nix.settings.allowed-users = [ user ];
 
     # pkgs.executor comes from this repo's overlay.
     home-manager.useGlobalPkgs = lib.mkDefault true;
