@@ -66,7 +66,7 @@ let
   executorHost =
     "${config.my.services.executor.subdomain}.${config.my.server.location}.${config.my.domain}";
 in {
-  imports = [ ./matrix.nix ];
+  imports = [ ./matrix.nix ../mcp-task-proxy ];
   sops.secrets."hermes-env" = { format = "yaml"; };
   users.groups.hermes = { };
   users.users.hermes = {
@@ -90,16 +90,25 @@ in {
     environmentFiles = [ config.sops.secrets."hermes-env".path ];
     addToSystemPackages = true;
     extraDependencyGroups = [ "anthropic" "messaging" "tts-premium" ];
-    mcpServers.executor = {
-      url = "https://${executorHost}/mcp";
-      headers.Authorization = "Bearer \${EXECUTOR_MCP_TOKEN}";
-    };
+    mcpServers = {
+      executor = {
+        url = "https://${executorHost}/mcp";
+        headers.Authorization = "Bearer \${EXECUTOR_MCP_TOKEN}";
+      };
+    } // lib.mapAttrs (_: instance: { inherit (instance) url; })
+      config.services.mcp-task-proxy.instances;
+    # Delivers mcp-task-proxy task results to the session that started them.
+    extraPlugins = [ pkgs.hermes-mcp-tasks ];
 
     # config
     settings = {
       model = {
         inherit provider base_url;
         default = big_model;
+      };
+      plugins = {
+        enabled = [ "mcp-tasks" ];
+        entries.mcp-tasks.allow_gateway_injection = true;
       };
       tool_output = {
         max_bytes = 75000;

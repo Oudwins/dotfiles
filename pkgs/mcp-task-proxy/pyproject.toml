@@ -1,0 +1,15 @@
+[project]
+name = "mcp-task-proxy"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["mcp", "httpx", "uvicorn", "starlette"]
+
+[project.scripts]
+mcp-task-proxy = "mcp_task_proxy:main"
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["mcp_task_proxy"]

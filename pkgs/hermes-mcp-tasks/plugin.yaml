@@ -1,0 +1,10 @@
+name: mcp-tasks
+version: 0.1.0
+description: Delivers the results of mcp-task-proxy background tasks as new messages
+provides_hooks:
+  - post_tool_call
+config_schema:
+  poll_interval_s:
+    type: float
+    default: 5
+    description: Seconds between get_task checks of each running task
