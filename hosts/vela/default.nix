@@ -37,15 +37,20 @@
 
   services.executor = {
     enable = true;
+    authTokenFile = config.sops.secrets."executor/token".path;
     himalaya = {
       email = "el@${config.my.domain}";
       passwordFile = config.sops.secrets."himalaya/password".path;
     };
   };
-  # Executor's container runs as 65532.
-  sops.secrets."himalaya/password" = lib.mkIf config.services.executor.enable {
-    uid = 65532;
-    restartUnits = [ "${config.virtualisation.oci-containers.containers.executor.serviceName}.service" ];
+  sops.secrets."executor/token".owner = "executor";
+  sops.secrets."himalaya/password".owner = "executor";
+  # Hermes reaches Executor's /mcp with the same token.
+  sops.templates."hermes-executor.env".content =
+    "EXECUTOR_MCP_TOKEN=${config.sops.placeholder."executor/token"}\n";
+  services.hermes-agent = {
+    environmentFiles = [ config.sops.templates."hermes-executor.env".path ];
+    container.extraOptions = [ "--env-file=${config.sops.templates."hermes-executor.env".path}" ];
   };
   sops.secrets."firecrawl/env_file" = { };
   services.firecrawl = {

@@ -1,17 +1,13 @@
-# Lets the self-hosted Executor run `himalaya mcp` for one mail account over
-# stdio, inside its container. Add it in Executor's UI as a stdio MCP with
-# command /usr/local/bin/himalaya-mcp. The agent may read, change and send mail.
+# Serves one mail account through `himalaya mcp` as Executor's stdio MCP
+# server `himalaya`. The agent may read, change and send mail.
 { config, lib, pkgs, ... }:
 
 let
   executor = config.services.executor;
   cfg = executor.himalaya;
-  # Where the container sees the password.
-  passwordPath = "/run/secrets/himalaya-password";
   login = {
     username = cfg.email;
-    # A list runs without a shell; the image has no /bin/sh.
-    password.command = [ "${pkgs.coreutils}/bin/cat" passwordPath ];
+    password.command = [ "${pkgs.coreutils}/bin/cat" cfg.passwordFile ];
   };
   configFile = (pkgs.formats.toml { }).generate "himalaya.toml" {
     accounts.default = {
@@ -24,10 +20,6 @@ let
       smtp.sasl.plain = login;
     };
   };
-  # A fixed path for Executor's UI, so updates need no edit there.
-  launcher = pkgs.writeShellScript "himalaya-mcp" ''
-    exec ${lib.getExe pkgs.himalaya} --config ${configFile} mcp --allow-write --allow-send
-  '';
 in
 {
   options.services.executor.himalaya = lib.mkOption {
@@ -45,19 +37,26 @@ in
           description = "IMAP and SMTP server of the account.";
         };
         passwordFile = lib.mkOption {
-          type = lib.types.path;
-          description = "The account's password, readable by Executor's container user (65532). The mount pins the file it was given, so a new password needs a restart of the container.";
+          type = lib.types.str;
+          description = "The account's password, readable by the executor account.";
         };
       };
     });
   };
 
   config = lib.mkIf (executor.enable && cfg != null) {
-    virtualisation.oci-containers.containers.executor.volumes = [
-      # The launcher and everything it runs live in the store.
-      "/nix/store:/nix/store:ro"
-      "${launcher}:/usr/local/bin/himalaya-mcp:ro"
-      "${cfg.passwordFile}:${passwordPath}:ro"
-    ];
+    home-manager.users.executor.services.executor.mcpServers.himalaya = {
+      name = "Mail";
+      description = "Read, change and send mail as ${cfg.email}.";
+      transport = "stdio";
+      command = lib.getExe pkgs.himalaya;
+      args = [
+        "--config"
+        "${configFile}"
+        "mcp"
+        "--allow-write"
+        "--allow-send"
+      ];
+    };
   };
 }

@@ -1,81 +1,65 @@
-{ config, configLib, lib, ... }:
+# Runs Executor on a server with the same home-manager module workstations get
+# through roles/agents.nix, as a dedicated `executor` account, and serves it at
+# <subdomain>.<location>.<domain>. The token gates the API, /mcp and the UI;
+# open the UI once at https://<host>/?_token=<token>. Declare MCP servers
+# with home-manager.users.executor.services.executor.mcpServers.<slug>.
+{ config, configLib, inputs, lib, ... }:
 
 let
   cfg = config.services.executor;
+  user = "executor";
   host = "${config.my.services.executor.subdomain}.${config.my.server.location}.${config.my.domain}";
 in
 {
   imports = [
-    (configLib.relativeToRoot "modules/nixos/services/containers")
+    inputs.home-manager.nixosModules.home-manager
     (configLib.relativeToRoot "modules/nixos/services/nginx")
     ./himalaya.nix
   ];
 
   options.services.executor = {
-    enable = lib.mkEnableOption "self-hosted Executor";
+    enable = lib.mkEnableOption "Executor, served at <subdomain>.<location>.<domain>";
 
-    image = lib.mkOption {
-      type = lib.types.str;
-      default = "ghcr.io/rhyssullivan/executor-selfhost:latest";
-      description = "OCI image to run for the self-hosted Executor server.";
+    authTokenFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Bearer token for the API, /mcp and the UI, readable by the executor account. When null, Executor mints its own.";
     };
-
-    dataDir = lib.mkOption {
-      type = lib.types.str;
-      default = "/var/lib/executor";
-      description = "Directory mounted at /data for Executor state.";
-    };
-
-    port = lib.mkOption {
-      type = lib.types.port;
-      default = 4788;
-      description = "Host port for the self-hosted Executor server.";
-    };
-
-    environment = lib.mkOption {
-      type = lib.types.attrsOf lib.types.str;
-      default = { };
-      description = "Additional environment variables for the Executor container.";
-    };
-
-    environmentFiles = lib.mkOption {
-      type = lib.types.listOf lib.types.path;
-      default = [ ];
-      description =
-        "Environment files for optional self-hosted Executor settings.";
-    };
-
   };
 
   config = lib.mkIf cfg.enable {
-    systemd.tmpfiles.rules = [ "d ${cfg.dataDir} 0750 root root - -" ];
+    users.groups.${user} = { };
+    users.users.${user} = {
+      isSystemUser = true;
+      group = user;
+      home = "/var/lib/executor";
+      createHome = true;
+      # Executor is a home-manager user service; run it without a login.
+      linger = true;
+    };
+    # Home-manager activation talks to the Nix daemon, which servers limit to @wheel.
+    nix.settings.allowed-users = [ user ];
 
-    virtualisation.oci-containers.containers.executor = {
-      image = cfg.image;
-      autoStart = true;
-      ports = [ "127.0.0.1:${toString cfg.port}:4788" ];
-      volumes = [ "${cfg.dataDir}:/data" ];
-      environment = cfg.environment // {
-        EXECUTOR_WEB_BASE_URL = "https://${host}";
+    # pkgs.executor comes from this repo's overlay.
+    home-manager.useGlobalPkgs = lib.mkDefault true;
+    home-manager.users.${user} = {
+      imports = [ (configLib.relativeToRoot "modules/home/common/executor") ];
+      home.stateVersion = config.system.stateVersion;
+      services.executor = {
+        enable = true;
+        authTokenFile = cfg.authTokenFile;
+        # Approval and OAuth links point at nginx, not the loopback port.
+        environment.EXECUTOR_WEB_BASE_URL = "https://${host}";
       };
-      environmentFiles = cfg.environmentFiles;
-      extraOptions = [
-        "--dns=100.100.100.100"
-        ''--health-cmd=bun -e "fetch('http://127.0.0.1:4788/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"''
-        "--health-interval=30s"
-        "--health-timeout=5s"
-        "--health-retries=5"
-        "--health-start-period=20s"
-      ];
     };
 
     networking.firewall.allowedTCPPorts = [ 80 443 ];
 
-    services.nginx.virtualHosts."${host}" = {
+    services.nginx.virtualHosts.${host} = {
       useACMEHost = "${config.my.server.location}.${config.my.domain}";
       addSSL = true;
       locations."/" = {
-        proxyPass = "http://127.0.0.1:${toString cfg.port}";
+        proxyPass = "http://127.0.0.1:${toString config.home-manager.users.${user}.services.executor.port}";
         proxyWebsockets = true;
         recommendedProxySettings = true;
       };
