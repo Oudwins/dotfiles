@@ -599,11 +599,16 @@ func claudePublish(id, root string) error {
 	}
 	attempt := make([]byte, 16)
 	rand.Read(attempt)
+	// The API takes a lowercase version 4 UUID.
+	attempt[6] = attempt[6]&0x0f | 0x40
+	attempt[8] = attempt[8]&0x3f | 0x80
+	h := hex.EncodeToString(attempt)
+	attemptID := h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
 	var result struct {
 		Slug    string `json:"slug"`
 		Version string `json:"version"`
 	}
-	if err := claudeRequest(http.MethodPost, "/api/frame/deploy/direct?attempt_id="+hex.EncodeToString(attempt), body, &result, nil); err != nil {
+	if err := claudeRequest(http.MethodPost, "/api/frame/deploy/direct?attempt_id="+attemptID, body, &result, nil); err != nil {
 		return fmt.Errorf("publish: %w", err)
 	}
 	if result.Slug == "" {

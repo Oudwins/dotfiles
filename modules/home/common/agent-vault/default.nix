@@ -128,6 +128,28 @@ in
       }) modes
     );
 
+    # Go programs on macOS ignore SSL_CERT_FILE and trust only the keychain, so
+    # trust the proxy's CA (for TLS only) in this user's login keychain. macOS
+    # asks for the login password once per new CA.
+    home.activation.trustAgentVaultCA = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin (
+      lib.hm.dag.entryAfter [ "setupLaunchAgents" ] ''
+        ca="$HOME/.agent-vault/ca.pem"
+        if [ ! -e "$ca" ]; then
+          warnEcho "Agent Vault has no CA yet; switch again once it has started, to trust it for Go programs."
+        else
+          fingerprint=$(${lib.getExe pkgs.openssl} x509 -in "$ca" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d :)
+          settings=$(mktemp)
+          /usr/bin/security trust-settings-export "$settings" >/dev/null 2>&1 || true
+          if ! grep -q "<key>$fingerprint</key>" "$settings"; then
+            run /usr/bin/security add-trusted-cert -r trustRoot -p ssl \
+              -k "$HOME/Library/Keychains/login.keychain-db" "$ca" \
+              || warnEcho "Could not trust Agent Vault's CA; Go programs in agent sessions will reject its certificates."
+          fi
+          rm -f "$settings"
+        fi
+      ''
+    );
+
     launchd.agents = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin (
       lib.mapAttrs (name: mode: {
         enable = true;
