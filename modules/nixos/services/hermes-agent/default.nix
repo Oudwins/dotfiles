@@ -90,6 +90,7 @@ in {
     environmentFiles = [ config.sops.secrets."hermes-env".path ];
     addToSystemPackages = true;
     extraDependencyGroups = [ "anthropic" "messaging" "tts-premium" ];
+    # EXECUTOR_MCP_TOKEN is an Executor personal access token scoped to its organization.
     mcpServers.executor = {
       url = "https://${executorHost}/mcp";
       headers.Authorization = "Bearer \${EXECUTOR_MCP_TOKEN}";

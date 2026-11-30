@@ -16,14 +16,16 @@ in
 
     image = lib.mkOption {
       type = lib.types.str;
-      default = "ghcr.io/rhyssullivan/executor-selfhost:latest";
+      default = "ghcr.io/usefulsoftwareco/executor-selfhost:2.0.0-beta.79";
       description = "OCI image to run for the self-hosted Executor server.";
     };
 
     dataDir = lib.mkOption {
       type = lib.types.str;
-      default = "/var/lib/executor";
-      description = "Directory mounted at /data for Executor state.";
+      # Executor 2 can't read Executor 1's data, so it gets its own directory and
+      # /var/lib/executor stays untouched for rollback.
+      default = "/var/lib/executor-v2";
+      description = "Directory mounted at /app/data for Executor state.";
     };
 
     port = lib.mkOption {
@@ -48,26 +50,35 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    systemd.tmpfiles.rules = [ "d ${cfg.dataDir} 0750 root root - -" ];
+    # The image's entrypoint chowns the directory to its own user, so tmpfiles
+    # must only create it, never reset its owner or mode.
+    systemd.tmpfiles.rules = [ "d ${cfg.dataDir} - - - - -" ];
 
     virtualisation.oci-containers.containers.executor = {
       image = cfg.image;
       autoStart = true;
-      ports = [ "127.0.0.1:${toString cfg.port}:4788" ];
-      volumes = [ "${cfg.dataDir}:/data" ];
-      environment = cfg.environment // {
-        EXECUTOR_WEB_BASE_URL = "https://${host}";
+      ports = [ "127.0.0.1:${toString cfg.port}:4400" ];
+      volumes = [ "${cfg.dataDir}:/app/data" ];
+      environment = {
+        EXECUTOR_DISABLE_ANALYTICS = "1";
+        # Loopback inside the container is only Executor itself, so outbound
+        # plain-HTTP loopback URLs have nothing legitimate to reach.
+        EXECUTOR_URL_ALLOW_LOOPBACK_HTTP = "false";
+      } // cfg.environment // {
+        BETTER_AUTH_URL = "https://${host}";
       };
       environmentFiles = cfg.environmentFiles;
       extraOptions = [
         "--dns=100.100.100.100"
-        ''--health-cmd=bun -e "fetch('http://127.0.0.1:4788/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"''
-        "--health-interval=30s"
-        "--health-timeout=5s"
-        "--health-retries=5"
-        "--health-start-period=20s"
+        # As upstream runs it; the image brings its own HEALTHCHECK on /health.
+        "--init"
+        # Give the embedded database time to finish its commits on stop.
+        "--stop-timeout=30"
       ];
     };
+    # Executor can exit cleanly when its runtime is told to stop, and
+    # oci-containers only restarts on failure.
+    systemd.services.docker-executor.serviceConfig.Restart = lib.mkForce "always";
 
     networking.firewall.allowedTCPPorts = [ 80 443 ];
 
