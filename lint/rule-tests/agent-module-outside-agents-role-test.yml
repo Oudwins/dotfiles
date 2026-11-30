@@ -6,4 +6,6 @@ invalid:
   - |
     { imports = [ ../../modules/home/common/executor ]; }
   - |
+    { imports = [ ../../modules/shared/cli-proxy-api/default.nix ]; }
+  - |
     { configLib, ... }: { imports = [ (configLib.relativeToRoot "modules/shared/cli-proxy-api") ]; }

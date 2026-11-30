@@ -1,7 +1,7 @@
 # Lint
 
 `just lint` checks the repo's architecture rules, formatting, dead code and
-shell scripts. CI runs it on every push and pull request
+shell scripts. CI runs it on pushes to master and on every pull request
 (`.github/workflows/lint.yml`). It needs no secrets.
 
 | Tool | Checks | Configuration |

@@ -11,4 +11,4 @@ rule:
       inside:
         kind: apply_expression
         has: { field: function, regex: 'relativeToRoot$' }
-  regex: '(shared/cli-proxy-api|home/common/(executor|agent-vault|pr-review-server|npm-global|t3code))/?"?$'
+  regex: '(shared/cli-proxy-api|home/common/(executor|agent-vault|pr-review-server|npm-global|t3code))(/default\.nix)?/?"?$'

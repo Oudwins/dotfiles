@@ -8,4 +8,6 @@ invalid:
   - |
     { home.username = "tmx"; }
   - |
+    { config.home.homeDirectory = "/home/tmx"; }
+  - |
     { home = { homeDirectory = "/home/tmx"; }; }

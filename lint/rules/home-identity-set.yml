@@ -5,7 +5,7 @@ message: home-manager derives `home.username` and `home.homeDirectory` from `use
 rule:
   kind: binding
   any:
-    - has: { field: attrpath, regex: '^home\.(username|homeDirectory)$' }
+    - has: { field: attrpath, regex: '^(config\.)?home\.(username|homeDirectory)$' }
     - all:
         - has: { field: attrpath, regex: '^(username|homeDirectory)$' }
         - inside:
