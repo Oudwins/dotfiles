@@ -5,6 +5,7 @@
 - Rely on type inference as much as possible when writing code avoid casting and return types if possible
 - Do not add yourself as co-author
 - When you try to use a system package/tool that is not available. Please use nix to temporarily install and use it using `nix-shell -p` or `nix shell nixpkgs#pkg`
+- After ending every turn suggest up to 3 possible different next steps
 </absolute-rules>
 
 <local-agent-vault>
@@ -12,6 +13,6 @@ All agents may use loopback-only Agent Vault (`127.0.0.1:14322`). Its client pro
 </local-agent-vault>
 
 <github>
-- When fixing comments from me (Oudwins) resolve the comments if fixed reply & do not resolve if not fixed
+- When fixing comments resolve the comments if fixed reply & do not resolve if not fixed
 - When asked to create a stack always create a github or graphite stack NEVER stack without using one of those
 </github>
