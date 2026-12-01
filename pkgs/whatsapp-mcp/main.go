@@ -51,6 +51,20 @@ CREATE TABLE IF NOT EXISTS chats (
 	name TEXT NOT NULL,
 	PRIMARY KEY (account, jid)
 );
+-- Messages sent through send_message, which the send limits count.
+CREATE TABLE IF NOT EXISTS sent (
+	account TEXT NOT NULL,
+	chat TEXT NOT NULL,
+	id TEXT NOT NULL,
+	-- 1 when the chat had never written to the account before.
+	cold INTEGER NOT NULL,
+	PRIMARY KEY (account, chat, id)
+);
+-- Until when an account sends nothing after WhatsApp rate limited it.
+CREATE TABLE IF NOT EXISTS paused (
+	account TEXT PRIMARY KEY,
+	until INTEGER NOT NULL
+);
 `
 
 type App struct {
@@ -59,12 +73,25 @@ type App struct {
 	mu        sync.Mutex
 	clients   map[string]*whatsmeow.Client // by account, the phone number
 	links     map[string]*Link
+	sending   map[string]*sync.Mutex // by account, held while a message is paced and sent
+	limits    Limits
 }
 
 func main() {
 	data := flag.String("data", os.Getenv("STATE_DIRECTORY"), "state directory")
 	mcpAddr := flag.String("mcp", "127.0.0.1:8770", "MCP listen address")
 	uiAddr := flag.String("ui", "127.0.0.1:8771", "link page listen address")
+	// The Nix module sets these; 0 means no limit.
+	var limits Limits
+	flag.DurationVar(&limits.MinGap, "min-gap", 0, "least time between sends of an account")
+	flag.DurationVar(&limits.MaxGap, "max-gap", 0, "most time between sends of an account, when sent back to back")
+	flag.IntVar(&limits.PerMinute, "per-minute", 0, "sends per account per minute")
+	flag.IntVar(&limits.PerHour, "per-hour", 0, "sends per account per hour")
+	flag.IntVar(&limits.PerDay, "per-day", 0, "sends per account per day")
+	flag.IntVar(&limits.NewPerHour, "new-per-hour", 0, "chats that never wrote to the account sent to per hour")
+	flag.IntVar(&limits.NewPerDay, "new-per-day", 0, "chats that never wrote to the account sent to per day")
+	flag.IntVar(&limits.SameTextChats, "same-text-chats", 0, "chats the same text is sent to per hour")
+	flag.DurationVar(&limits.Pause, "rate-limited-pause", 0, "how long an account sends nothing after WhatsApp rate limits it")
 	flag.Parse()
 
 	db, err := sql.Open("sqlite3", "file:"+filepath.Join(*data, "whatsapp.db")+"?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000")
@@ -81,7 +108,8 @@ func main() {
 	}
 	store.SetOSInfo("Hermes", [3]uint32{1, 0, 0})
 
-	app := &App{db: db, container: container, clients: map[string]*whatsmeow.Client{}, links: map[string]*Link{}}
+	app := &App{db: db, container: container, clients: map[string]*whatsmeow.Client{}, links: map[string]*Link{},
+		sending: map[string]*sync.Mutex{}, limits: limits}
 	devices, err := container.GetAllDevices(ctx)
 	if err != nil {
 		log.Fatal(err)
