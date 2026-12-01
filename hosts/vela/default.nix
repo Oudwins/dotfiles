@@ -42,9 +42,15 @@
       email = "el@${config.my.domain}";
       passwordFile = config.sops.secrets."himalaya/password".path;
     };
+    # The agent's account on tubby's Vaultwarden.
+    bitwarden = {
+      server = "https://${config.my.services.vaultwarden.subdomain}.t.${config.my.domain}";
+      environmentFile = config.sops.secrets."bitwarden/env_file".path;
+    };
   };
   sops.secrets."executor/token".owner = "executor";
   sops.secrets."himalaya/password".owner = "executor";
+  sops.secrets."bitwarden/env_file".owner = "executor";
   # Hermes reaches Executor's /mcp with the same token.
   sops.templates."hermes-executor.env".content =
     "EXECUTOR_MCP_TOKEN=${config.sops.placeholder."executor/token"}\n";

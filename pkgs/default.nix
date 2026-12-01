@@ -4,6 +4,7 @@ pkgs: rec {
   # example = pkgs.callPackage ./example { };
   artifact = pkgs.callPackage ./artifact/package.nix { };
   beads = pkgs.callPackage ./beads/package.nix { };
+  bitwarden-mcp-server = pkgs.callPackage ./bitwarden-mcp-server/package.nix { };
   btca = pkgs.callPackage ./btca/package.nix { };
   cli-proxy-api = pkgs.callPackage ./cli-proxy-api/package.nix { };
   executor = pkgs.callPackage ./executor/package.nix { };

@@ -190,6 +190,7 @@
       ci.cache = with self.nixosConfigurations.vela; [
         config.services.hermes-agent.package
         pkgs.himalaya
+        pkgs.bitwarden-mcp-server
       ];
     };
 }
