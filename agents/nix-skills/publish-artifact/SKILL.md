@@ -50,6 +50,27 @@ Diagnostics go to stderr.
 - `watch` only reports. It never pulls, republishes, replies or starts
   anything; act on events only as the user asks.
 
+## Design
+
+Every HTML artifact is always dark themed in Vercel's style (Geist):
+minimalist, function first.
+
+- Dark only: near-black background (`#0a0a0a`), slightly lighter surfaces
+  (`#111`), 1px borders (`#262626`), primary text `#ededed`, muted text
+  `#a1a1a1`. Set `color-scheme: dark`. No light mode toggle.
+- Color is for meaning, not decoration: a single accent (`#52a8ff` blue)
+  for links and focus, plus red, amber and green for status. No gradients,
+  glows, glassmorphism or decorative illustrations.
+- Type: `Geist, system-ui` and `"Geist Mono", ui-monospace`. Don't load
+  fonts from a CDN; bundle them in the artifact or rely on the fallback.
+  Small size scale, tight headings, mono for code, numbers and IDs,
+  `font-variant-numeric: tabular-nums` in tables.
+- Layout: content first, a narrow max-width column or a dense grid, generous
+  whitespace, 6-8px radius, borders instead of shadows. No hero sections,
+  marketing copy or filler; the first screen shows the content.
+- Motion only where it helps (hover, focus, disclosure), short and subtle.
+  Keep contrast accessible and visible focus rings.
+
 ## s3
 
 - The CLI holds no credentials. Never look for or ask for an upload token.
