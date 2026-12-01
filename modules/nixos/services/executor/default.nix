@@ -15,6 +15,7 @@ in
     inputs.home-manager.nixosModules.home-manager
     (configLib.relativeToRoot "modules/nixos/services/nginx")
     ./himalaya.nix
+    ./bitwarden.nix
   ];
 
   options.services.executor = {
