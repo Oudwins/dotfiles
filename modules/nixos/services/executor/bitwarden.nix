@@ -12,23 +12,30 @@ let
   executor = config.services.executor;
   cfg = executor.bitwarden;
   bw = lib.getExe pkgs.bitwarden-cli;
-  launcher = pkgs.writeShellScript "bitwarden-mcp" ''
+  # bw's login state, kept in the executor account's home.
+  appDataDir = "${config.users.users.executor.home}/bitwarden-cli";
+  # Each bw call takes seconds, and Executor gives a stdio server 15s to list
+  # its tools, so the vault is unlocked once here, before Executor starts.
+  unlock = pkgs.writeShellScript "bitwarden-unlock" ''
     set -euo pipefail
     # Read KEY=value lines without a shell, so the password may hold any character.
     while IFS='=' read -r key value || [[ -n "$key" ]]; do
       [[ -n "$key" ]] && export "$key=$value"
     done < ${cfg.environmentFile}
-    # bw's login state, kept in the executor account's home.
-    export BITWARDENCLI_APPDATA_DIR=${config.users.users.executor.home}/bitwarden-cli
-    # Stdout is the MCP channel, so bw's own output goes to stderr.
+    export BITWARDENCLI_APPDATA_DIR=${appDataDir}
     if [[ "$(${bw} status | ${lib.getExe pkgs.jq} -r .status)" == unauthenticated ]]; then
-      ${bw} config server ${cfg.server} >&2
-      ${bw} login --apikey >&2
+      ${bw} config server ${cfg.server}
+      ${bw} login --apikey
     fi
-    BW_SESSION="$(${bw} unlock --passwordenv BW_PASSWORD --raw)"
+    umask 077
+    ${bw} unlock --passwordenv BW_PASSWORD --raw > "$XDG_RUNTIME_DIR/bitwarden-session"
+    ${bw} sync
+  '';
+  launcher = pkgs.writeShellScript "bitwarden-mcp" ''
+    set -euo pipefail
+    export BITWARDENCLI_APPDATA_DIR=${appDataDir}
+    BW_SESSION="$(< "$XDG_RUNTIME_DIR/bitwarden-session")"
     export BW_SESSION
-    unset BW_CLIENTID BW_CLIENTSECRET BW_PASSWORD
-    ${bw} sync >&2
     exec ${lib.getExe pkgs.bitwarden-mcp-server}
   '';
 in
@@ -53,11 +60,29 @@ in
   };
 
   config = lib.mkIf (executor.enable && cfg != null) {
-    home-manager.users.executor.services.executor.mcpServers.bitwarden = {
-      name = "Bitwarden";
-      description = "Read and change the vault of the agent's Bitwarden account.";
-      transport = "stdio";
-      command = "${launcher}";
+    home-manager.users.executor = {
+      services.executor.mcpServers.bitwarden = {
+        name = "Bitwarden";
+        description = "Read and change the vault of the agent's Bitwarden account.";
+        transport = "stdio";
+        command = "${launcher}";
+      };
+      systemd.user.services.bitwarden-unlock = {
+        Unit = {
+          Description = "Unlock the Bitwarden vault Executor serves";
+          After = [ "network-online.target" ];
+          Wants = [ "network-online.target" ];
+        };
+        Service = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = "${unlock}";
+        };
+      };
+      systemd.user.services.executor.Unit = {
+        After = [ "bitwarden-unlock.service" ];
+        Wants = [ "bitwarden-unlock.service" ];
+      };
     };
   };
 }
