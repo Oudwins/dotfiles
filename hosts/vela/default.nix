@@ -25,6 +25,8 @@
     (configLib.relativeToRoot "modules/nixos/core/tailscale.nix")
     (configLib.relativeToRoot "modules/nixos/services/ssl/cloudflare")
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent")
+    # Hermes publishes with `artifact publish`, to artifacts.vela.<domain>
+    (configLib.relativeToRoot "modules/nixos/services/hermes-agent/artifacts.nix")
     (configLib.relativeToRoot "modules/nixos/services/whatsapp-mcp")
     (configLib.relativeToRoot "modules/nixos/services/executor")
     (configLib.relativeToRoot "modules/nixos/services/firecrawl")
