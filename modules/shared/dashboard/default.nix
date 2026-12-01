@@ -10,6 +10,7 @@ let
   categories = [
     "apps"
     "agents"
+    "apis & mcps"
     "media"
     "management"
     "system"
@@ -44,7 +45,7 @@ let
     type = "html";
     source = ''
       <div class="widget widget-type-monitor">
-        <div class="widget-header"><h2 class="uppercase">${category}</h2></div>
+        <div class="widget-header"><h2 class="uppercase">${escapeXML category}</h2></div>
         <div class="widget-content">
           <ul class="dynamic-columns list-gap-20 list-with-separator">
             ${lib.concatMapStrings tile (

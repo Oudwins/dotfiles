@@ -56,4 +56,12 @@ in
       recommendedProxySettings = true;
     };
   };
+
+  my.dashboard.services.whatsapp = {
+    label = "WhatsApp";
+    description = "Link WhatsApp accounts for Hermes";
+    url = "https://${host}";
+    category = "apis & mcps";
+    icon = "whatsapp";
+  };
 }

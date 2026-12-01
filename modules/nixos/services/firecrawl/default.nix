@@ -239,5 +239,13 @@ in
         '';
       };
     };
+
+    my.dashboard.services.firecrawl = {
+      label = "Firecrawl";
+      description = "Web scraping API (OpenAPI spec)";
+      url = "https://${host}/openapi.json";
+      category = "apis & mcps";
+      icon = "mdi-spider-web";
+    };
   };
 }
