@@ -65,5 +65,13 @@ in
         recommendedProxySettings = true;
       };
     };
+
+    my.dashboard.services.executor = {
+      label = "Executor";
+      description = "MCP gateway";
+      url = "https://${host}";
+      category = "agents";
+      icon = "mdi-hub";
+    };
   };
 }
