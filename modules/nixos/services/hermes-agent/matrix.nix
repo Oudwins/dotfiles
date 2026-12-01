@@ -39,6 +39,9 @@ in
         MATRIX_REQUIRE_MENTION = "true";
         MATRIX_SESSION_SCOPE = "auto";
         MATRIX_AUTO_THREAD = "true";
+        # Rooms with <=2 members (e.g. just you and Hermes) count as DMs and ignore
+        # MATRIX_AUTO_THREAD, so every message shared one session.
+        MATRIX_DM_AUTO_THREAD = "true";
       }
       // lib.optionalAttrs (config.my.hermes-agent.matrix.allowedUsers != [ ]) {
         MATRIX_ALLOWED_USERS = lib.concatStringsSep "," config.my.hermes-agent.matrix.allowedUsers;
