@@ -1,4 +1,10 @@
-{ pkgs, config, configLib, lib, ... }:
+{
+  pkgs,
+  config,
+  configLib,
+  lib,
+  ...
+}:
 
 let
   # HOW TO TEST GLUETUN Connectivity to VPN
@@ -20,9 +26,13 @@ let
 
   # Moves every series/movie, import list and Jellyseerr default onto the
   # profiles Recyclarr syncs. Run once with sudo after Recyclarr's first sync.
+  # sudo arr-apply-profiles
   arrApplyProfiles = pkgs.writeShellApplication {
     name = "arr-apply-profiles";
-    runtimeInputs = [ pkgs.curl pkgs.jq ];
+    runtimeInputs = [
+      pkgs.curl
+      pkgs.jq
+    ];
     text = ''
       [[ $EUID -eq 0 ]] || { echo "run with sudo (reads the API keys)" >&2; exit 1; }
       # Writes the Sonarr/Radarr keys to /run/recyclarr-api-keys (gone after a reboot until Recyclarr runs)
@@ -84,8 +94,7 @@ let
   prowlarrPort = 9696;
   flareSolverPort = 8191;
   navidromePort = 4533;
-  navidromeHost =
-    "${config.my.services.media.navidrome.subdomain}.${config.my.server.location}.${config.my.domain}";
+  navidromeHost = "${config.my.services.media.navidrome.subdomain}.${config.my.server.location}.${config.my.domain}";
   # The published openapi.json is unversioned and changes on every docs deploy,
   # so bundle the spec from a pinned commit instead.
   openSubsonicSrc = pkgs.fetchFromGitHub {
@@ -94,14 +103,20 @@ let
     rev = "dfbfccf427c2dd33f6a9effd68a5de427c2aec83";
     hash = "sha256-ofDTYnmIt95HRGPnyuRoBIdPHv/rOoNrcdRx8AKBuhI=";
   };
-  navidromeOpenapi = pkgs.runCommand "navidrome-openapi.json" {
-    nativeBuildInputs = [ pkgs.redocly pkgs.jq ];
-    REDOCLY_TELEMETRY = "off";
-  } ''
-    export HOME=$TMPDIR
-    redocly bundle ${openSubsonicSrc}/openapi/openapi.json -o bundled.json
-    jq '.servers = [{ "url": "https://${navidromeHost}" }]' bundled.json > $out
-  '';
+  navidromeOpenapi =
+    pkgs.runCommand "navidrome-openapi.json"
+      {
+        nativeBuildInputs = [
+          pkgs.redocly
+          pkgs.jq
+        ];
+        REDOCLY_TELEMETRY = "off";
+      }
+      ''
+        export HOME=$TMPDIR
+        redocly bundle ${openSubsonicSrc}/openapi/openapi.json -o bundled.json
+        jq '.servers = [{ "url": "https://${navidromeHost}" }]' bundled.json > $out
+      '';
   lidarrPort = 8686;
   audiobookshelfPort = 13378;
   tld = "home";
@@ -116,8 +131,8 @@ let
   transmissionConfigDir = "${mediaDir}/transmission-config";
 
   # Generate transmission settings.json
-  transmissionSettings = pkgs.writeText "transmission-settings.json"
-    (builtins.toJSON {
+  transmissionSettings = pkgs.writeText "transmission-settings.json" (
+    builtins.toJSON {
       "download-dir" = downloadDir;
       "incomplete-dir-enabled" = true;
       "incomplete-dir" = incompleteDir;
@@ -137,8 +152,7 @@ let
 
       # Security settings
       "blocklist-enabled" = true;
-      "blocklist-url" =
-        "https://github.com/Naunter/BT_BlockLists/raw/master/bt_blocklists.gz";
+      "blocklist-url" = "https://github.com/Naunter/BT_BlockLists/raw/master/bt_blocklists.gz";
       "utp-enabled" = true;
       "encryption" = 1;
       "port-forwarding-enabled" = false;
@@ -155,9 +169,11 @@ let
 
       # Peer port
       "peer-port" = transmissionPeerPort;
-    });
+    }
+  );
 
-in {
+in
+{
   imports = [
     (configLib.relativeToRoot "modules/nixos/services/nginx")
     (configLib.relativeToRoot "modules/nixos/services/transmission")
@@ -165,8 +181,7 @@ in {
   ];
 
   options = {
-    my.media_server.enable =
-      lib.mkEnableOption "Serve and store media from this machine";
+    my.media_server.enable = lib.mkEnableOption "Serve and store media from this machine";
     my.media_server.export_metrics = lib.mkOption {
       type = lib.types.bool;
       default = false;
@@ -184,7 +199,13 @@ in {
       "${musicStreamingUser}" = { };
       "${bookStreamingUser}" = { };
       "${mediaGroup}" = {
-        members = [ "radarr" "sonarr" "bazarr" "zmitchell" streamingUser ];
+        members = [
+          "radarr"
+          "sonarr"
+          "bazarr"
+          "zmitchell"
+          streamingUser
+        ];
       };
     };
     users.users = {
@@ -205,11 +226,10 @@ in {
       "${streamingUser}" = {
         isSystemUser = true;
         group = "${streamingUser}";
-        extraGroups = [ mediaGroup ]
-          ++ (if config.my.hardwareAcceleration.enable then
-            config.my.hardwareAcceleration.groups
-          else
-            [ ]); # gives streaming user (i.e jellyfin) access to hardware acceleration groups
+        extraGroups = [
+          mediaGroup
+        ]
+        ++ (if config.my.hardwareAcceleration.enable then config.my.hardwareAcceleration.groups else [ ]); # gives streaming user (i.e jellyfin) access to hardware acceleration groups
 
       };
     };
@@ -249,8 +269,7 @@ in {
     ];
 
     systemd.services.jellyfin.environment.LIBVA_DRIVER_NAME =
-      lib.mkIf config.my.hardwareAcceleration.enable
-      config.my.hardwareAcceleration.LIBVA_DRIVER_NAME;
+      lib.mkIf config.my.hardwareAcceleration.enable config.my.hardwareAcceleration.LIBVA_DRIVER_NAME;
     services.jellyfin = {
       enable = true;
       user = streamingUser;
@@ -259,8 +278,10 @@ in {
     };
 
     services.nginx.virtualHosts."${config.my.services.media.jellyfin.subdomain}.${config.my.server.location}.${config.my.domain}" =
-      let jellyfinPort = 8096;
-      in {
+      let
+        jellyfinPort = 8096;
+      in
+      {
         #enableACME = true;
         #forceSSL = true;
         useACMEHost = "${config.my.server.location}.${config.my.domain}";
@@ -274,8 +295,7 @@ in {
     my.dashboard.services.jellyfin = {
       label = "Jellyfin";
       description = "Watch stuff";
-      url =
-        "https://${config.my.services.media.jellyfin.subdomain}.${config.my.server.location}.${config.my.domain}";
+      url = "https://${config.my.services.media.jellyfin.subdomain}.${config.my.server.location}.${config.my.domain}";
       category = "media";
       icon = "jellyfin";
     };
@@ -294,8 +314,10 @@ in {
     };
 
     services.nginx.virtualHosts."${config.my.services.media.jellyseerr.subdomain}.${config.my.server.location}.${config.my.domain}" =
-      let jellyseerrPort = 5055;
-      in {
+      let
+        jellyseerrPort = 5055;
+      in
+      {
         #enableACME = true;
         #forceSSL = true;
         useACMEHost = "${config.my.server.location}.${config.my.domain}";
@@ -309,8 +331,7 @@ in {
     my.dashboard.services.jellyseerr = {
       label = "Jellyseerr";
       description = "Request Movies and TV Shows";
-      url =
-        "https://${config.my.services.media.jellyseerr.subdomain}.${config.my.server.location}.${config.my.domain}";
+      url = "https://${config.my.services.media.jellyseerr.subdomain}.${config.my.server.location}.${config.my.domain}";
       category = "media";
       icon = "jellyseerr";
     };
@@ -345,8 +366,7 @@ in {
     my.dashboard.services.bazarr = {
       label = "Bazarr";
       description = "Bazarr";
-      url =
-        "https://${config.my.services.media.bazarr.subdomain}.${config.my.server.location}.${config.my.domain}";
+      url = "https://${config.my.services.media.bazarr.subdomain}.${config.my.server.location}.${config.my.domain}";
       category = "management";
       icon = "bazarr";
     };
@@ -381,8 +401,7 @@ in {
     my.dashboard.services.sonarr = {
       label = "Sonarr";
       description = "TV Shows";
-      url =
-        "https://${config.my.services.media.sonarr.subdomain}.${config.my.server.location}.${config.my.domain}";
+      url = "https://${config.my.services.media.sonarr.subdomain}.${config.my.server.location}.${config.my.domain}";
       category = "management";
       icon = "sonarr";
     };
@@ -416,8 +435,7 @@ in {
     my.dashboard.services.radarr = {
       label = "Radarr";
       description = "Movies";
-      url =
-        "https://${config.my.services.media.radarr.subdomain}.${config.my.server.location}.${config.my.domain}";
+      url = "https://${config.my.services.media.radarr.subdomain}.${config.my.server.location}.${config.my.domain}";
       category = "management";
       icon = "radarr";
     };
@@ -449,8 +467,7 @@ in {
     my.dashboard.services.lidarr = {
       label = "Lidarr";
       description = "Music";
-      url =
-        "https://${config.my.services.media.lidarr.subdomain}.${config.my.server.location}.${config.my.domain}";
+      url = "https://${config.my.services.media.lidarr.subdomain}.${config.my.server.location}.${config.my.domain}";
       category = "management";
       icon = "lidarr";
     };
@@ -489,8 +506,7 @@ in {
     my.dashboard.services.prowlarr = {
       label = "Prowlarr";
       description = "Prowlarr";
-      url =
-        "https://${config.my.services.media.prowlarr.subdomain}.${config.my.server.location}.${config.my.domain}";
+      url = "https://${config.my.services.media.prowlarr.subdomain}.${config.my.server.location}.${config.my.domain}";
       category = "management";
       icon = "prowlarr";
     };
@@ -513,8 +529,14 @@ in {
     # so Recyclarr always uses the live keys
     systemd.services.recyclarr-api-keys = {
       description = "Export Sonarr and Radarr API keys for Recyclarr";
-      requires = [ "sonarr.service" "radarr.service" ];
-      after = [ "sonarr.service" "radarr.service" ];
+      requires = [
+        "sonarr.service"
+        "radarr.service"
+      ];
+      after = [
+        "sonarr.service"
+        "radarr.service"
+      ];
       serviceConfig = {
         Type = "oneshot";
         UMask = "0077";
@@ -541,20 +563,24 @@ in {
           base_url = "http://localhost:${toString sonarrPort}";
           api_key._secret = "/run/recyclarr-api-keys/sonarr";
           quality_definition.type = "series";
-          quality_profiles = [{
-            trash_id = "72dae194fc92bf828f32cde7744e51a1"; # WEB-1080p
-            reset_unmatched_scores.enabled = true;
-          }];
+          quality_profiles = [
+            {
+              trash_id = "72dae194fc92bf828f32cde7744e51a1"; # WEB-1080p
+              reset_unmatched_scores.enabled = true;
+            }
+          ];
         };
         # https://github.com/recyclarr/config-templates/blob/master/radarr/templates/hd-bluray-web.yml
         radarr.radarr-main = {
           base_url = "http://localhost:${toString radarrPort}";
           api_key._secret = "/run/recyclarr-api-keys/radarr";
           quality_definition.type = "movie";
-          quality_profiles = [{
-            trash_id = "d1d67249d3890e49bc12e275d989a7e9"; # HD Bluray + WEB
-            reset_unmatched_scores.enabled = true;
-          }];
+          quality_profiles = [
+            {
+              trash_id = "d1d67249d3890e49bc12e275d989a7e9"; # HD Bluray + WEB
+              reset_unmatched_scores.enabled = true;
+            }
+          ];
         };
       };
     };
@@ -568,7 +594,9 @@ in {
       user = musicStreamingUser;
       group = mediaGroup;
       # Configured as per: https://www.navidrome.org/docs/usage/configuration-options/
-      settings = { MusicFolder = "${mediaDir}/library/Music"; };
+      settings = {
+        MusicFolder = "${mediaDir}/library/Music";
+      };
       # environmentFile = {};
     };
 
@@ -590,8 +618,7 @@ in {
     my.dashboard.services.navidrome = {
       label = "Navidrome";
       description = "Music Streaming Player (Spotify)";
-      url =
-        "https://${config.my.services.media.navidrome.subdomain}.${config.my.server.location}.${config.my.domain}";
+      url = "https://${config.my.services.media.navidrome.subdomain}.${config.my.server.location}.${config.my.domain}";
       category = "media";
       icon = "navidrome";
     };
@@ -622,8 +649,7 @@ in {
     my.dashboard.services.audiobookshelf = {
       label = "Audiobookshelf";
       description = "Audiobookshelf";
-      url =
-        "https://${config.my.services.media.audiobookshelf.subdomain}.${config.my.server.location}.${config.my.domain}";
+      url = "https://${config.my.services.media.audiobookshelf.subdomain}.${config.my.server.location}.${config.my.domain}";
       category = "media";
       icon = "audiobookshelf";
     };
@@ -642,54 +668,59 @@ in {
     #########################################################
     sops.secrets."gluetun/env_file" = { };
 
-    virtualisation.oci-containers.containers = let
-      userId = toString config.users.users.${torrentUser}.uid;
-      groupId = toString config.users.groups.${torrentUser}.gid;
-      gluetunTag = "pr-3465";
-      transmissionTag = "4.0.6";
-    in {
-      transmission_media = {
-        autoStart = true;
-        dependsOn = [ "gluetun" ];
-        image =
-          "linuxserver/transmission:${transmissionTag}"; # OCI/Docker image
-        serviceName = "transmission_media";
-        user = "${userId}:${groupId}";
-        volumes =
-          [ "${mediaDir}:${mediaDir}" "${transmissionConfigDir}:${"/config"}" ];
+    virtualisation.oci-containers.containers =
+      let
+        userId = toString config.users.users.${torrentUser}.uid;
+        groupId = toString config.users.groups.${torrentUser}.gid;
+        gluetunTag = "pr-3465";
+        transmissionTag = "4.0.6";
+      in
+      {
+        transmission_media = {
+          autoStart = true;
+          dependsOn = [ "gluetun" ];
+          image = "linuxserver/transmission:${transmissionTag}"; # OCI/Docker image
+          serviceName = "transmission_media";
+          user = "${userId}:${groupId}";
+          volumes = [
+            "${mediaDir}:${mediaDir}"
+            "${transmissionConfigDir}:${"/config"}"
+          ];
 
-        environment = {
-          PUID = userId;
-          PGID = groupId;
-          TZ = "Etc/UTC";
-          WHITELIST = "127.0.0.1,::1,*.ts.net,*${config.my.domain},*";
-          PEERPORT = toString transmissionPeerPort;
-          HOST_WHITELIST = "localhost,127.0.0.1,::1,*.ts.net,*${config.my.domain},*";
-          TRANSMISSION_WEB_HOME = "";
+          environment = {
+            PUID = userId;
+            PGID = groupId;
+            TZ = "Etc/UTC";
+            WHITELIST = "127.0.0.1,::1,*.ts.net,*${config.my.domain},*";
+            PEERPORT = toString transmissionPeerPort;
+            HOST_WHITELIST = "localhost,127.0.0.1,::1,*.ts.net,*${config.my.domain},*";
+            TRANSMISSION_WEB_HOME = "";
+          };
+
+          extraOptions = [
+            "--cpu-shares=512"
+            "--blkio-weight=300"
+            "--network=container:gluetun"
+          ];
         };
 
-        extraOptions = [
-          "--cpu-shares=512"
-          "--blkio-weight=300"
-          "--network=container:gluetun"
-        ];
+        gluetun = {
+          autoStart = true;
+          image = "ghcr.io/qdm12/gluetun:${gluetunTag}";
+          serviceName = "gluetun";
+          # Ports (host:container)
+          ports = [
+            "${toString transmissionPort}:${toString transmissionPort}" # Web UI
+            "${toString transmissionPeerPort}:${toString transmissionPeerPort}"
+          ];
+          devices = [ "/dev/net/tun:/dev/net/tun" ];
+          capabilities = {
+            NET_ADMIN = true;
+          };
+          volumes = [ "/var/lib/gluetun:/gluetun" ];
+          environmentFiles = [ config.sops.secrets."gluetun/env_file".path ];
+        };
       };
-
-      gluetun = {
-        autoStart = true;
-        image = "ghcr.io/qdm12/gluetun:${gluetunTag}";
-        serviceName = "gluetun";
-        # Ports (host:container)
-        ports = [
-          "${toString transmissionPort}:${toString transmissionPort}" # Web UI
-          "${toString transmissionPeerPort}:${toString transmissionPeerPort}"
-        ];
-        devices = [ "/dev/net/tun:/dev/net/tun" ];
-        capabilities = { NET_ADMIN = true; };
-        volumes = [ "/var/lib/gluetun:/gluetun" ];
-        environmentFiles = [ config.sops.secrets."gluetun/env_file".path ];
-      };
-    };
 
     # Required for gluetun
     boot.kernelModules = [ "tun" ];
@@ -698,9 +729,7 @@ in {
     # No longer needed since we are running inside a container
     # systemd.services.transmission.serviceConfig.IOSchedulingPriority = 7;
 
-    services.nginx.virtualHosts."${
-      "trans"
-    }.${config.my.server.location}.${config.my.domain}" = {
+    services.nginx.virtualHosts."${"trans"}.${config.my.server.location}.${config.my.domain}" = {
       #enableACME = true;
       #forceSSL = true;
       useACMEHost = "${config.my.server.location}.${config.my.domain}";
@@ -714,8 +743,7 @@ in {
     my.dashboard.services.transmission_media = {
       label = "Transmission Media";
       description = "Torrent client for media";
-      url =
-        "https://${"trans"}.${config.my.server.location}.${config.my.domain}";
+      url = "https://${"trans"}.${config.my.server.location}.${config.my.domain}";
       category = "management";
       icon = "transmission";
     };
