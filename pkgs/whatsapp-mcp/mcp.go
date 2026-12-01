@@ -211,7 +211,7 @@ func (a *App) mcpHandler() http.Handler {
 		return nil, out, nil
 	})
 
-	mcp.AddTool(server, &mcp.Tool{Name: "send_message", Description: "Send a text message to any chat."},
+	mcp.AddTool(server, &mcp.Tool{Name: "send_message", Description: "Send a text message to any chat. " + a.limits.describe()},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in SendMessageIn) (*mcp.CallToolResult, SendMessageOut, error) {
 			client, err := a.client(in.Account)
 			if err != nil {
@@ -222,15 +222,24 @@ func (a *App) mcpHandler() http.Handler {
 				return nil, SendMessageOut{}, err
 			}
 			chat = chatJID(ctx, client, chat)
-			resp, err := client.SendMessage(ctx, chat, &waE2E.Message{Conversation: proto.String(in.Text)})
+			account := client.Store.ID.User
+			unlock, cold, err := a.pace(ctx, account, chat, in.Text)
 			if err != nil {
 				return nil, SendMessageOut{}, err
 			}
-			account := client.Store.ID.User
+			defer unlock()
+			resp, err := client.SendMessage(ctx, chat, &waE2E.Message{Conversation: proto.String(in.Text)})
+			if err != nil {
+				return nil, SendMessageOut{}, a.pauseIfRateLimited(ctx, account, err)
+			}
 			_, err = a.db.ExecContext(ctx,
 				`INSERT INTO messages (account, chat, id, sender, sender_name, from_me, time, text, live)
 				VALUES (?, ?, ?, ?, '', 1, ?, ?, 1) ON CONFLICT DO NOTHING`,
 				account, chat.String(), resp.ID, client.Store.ID.ToNonAD().String(), resp.Timestamp.Unix(), in.Text)
+			if err == nil {
+				_, err = a.db.ExecContext(ctx, `INSERT INTO sent (account, chat, id, cold) VALUES (?, ?, ?, ?)`,
+					account, chat.String(), resp.ID, cold)
+			}
 			return nil, SendMessageOut{ID: resp.ID, Chat: chat.String(), Time: resp.Timestamp.Format(time.RFC3339)}, err
 		})
 
