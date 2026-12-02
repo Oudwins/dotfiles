@@ -96,5 +96,36 @@
 
   my.server.security.level = "intranet";
 
+  # Agents (emulators, builds, browsers) can exhaust RAM. Without swap the
+  # kernel thrashes page cache instead of OOM-killing, stalling the whole box
+  # for hours. zram gives the kernel somewhere to put anonymous pages and
+  # gives systemd-oomd swap and pressure to act on.
+  zramSwap.enable = true;
+  # zram is far cheaper than dropping and re-reading file pages from LUKS.
+  boot.kernel.sysctl = {
+    "vm.swappiness" = 180;
+    "vm.page-cluster" = 0;
+  };
+
+  # Kill the cgroup under the most pressure (each T3 Code agent gets its own
+  # scope) or, as a last resort, the one using the most swap.
+  systemd.oomd.enableUserSlices = true;
+  systemd.slices."-".sliceConfig.ManagedOOMSwap = "kill";
+
+  # Keep remote access responsive under pressure: reserve memory (including
+  # their file pages) and never pick them as oomd victims. With
+  # memory_recursiveprot a unit's MemoryMin only holds if its slice has one.
+  systemd.slices.system.sliceConfig.MemoryMin = "512M";
+  systemd.services.sshd.serviceConfig = { MemoryMin = "128M"; ManagedOOMPreference = "omit"; };
+  systemd.services.tailscaled.serviceConfig = { MemoryMin = "128M"; ManagedOOMPreference = "omit"; };
+  systemd.services.systemd-networkd.serviceConfig = { MemoryMin = "128M"; ManagedOOMPreference = "omit"; };
+
+  # A crashing qemu dumped 10+ GB to the encrypted disk for 20 minutes during
+  # the memory crisis. Skip cores that large.
+  systemd.coredump.settings.Coredump = {
+    ProcessSizeMax = "2G";
+    ExternalSizeMax = "2G";
+  };
+
   system.stateVersion = "26.05";
 }
