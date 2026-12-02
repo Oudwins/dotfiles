@@ -102,6 +102,7 @@ in
       mealie = "mealie";
       memos = "memos";
       executor = "executor";
+      hermes = "hermes";
       llmproxy = "llmproxy";
       t3code = "t3";
       artifacts = "artifacts";
