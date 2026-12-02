@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 {
   programs.brave = {
@@ -35,8 +35,16 @@
       kb-mode-next = "";
       kb-mode-complete = "";
       kb-secondary-copy = "";
+      drun-use-desktop-cache = true;
     };
   };
+
+  # rofi rebuilds the drun desktop cache when the file is missing, so drop it
+  # on every switch to pick up newly installed apps.
+  home.activation.invalidateRofiDrunCache =
+    lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      run rm -f "${config.xdg.cacheHome}/rofi-drun-desktop.cache"
+    '';
 
   dconf.settings = {
     "org/gnome/desktop/background" = {
