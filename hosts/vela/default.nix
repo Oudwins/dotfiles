@@ -61,11 +61,13 @@
   services.hermes-agent = {
     environmentFiles = [ config.sops.templates."hermes-executor.env".path ];
     container.extraOptions = [ "--env-file=${config.sops.templates."hermes-executor.env".path}" ];
-    # Pages are read through the local Firecrawl. Its search is weak without
-    # SearXNG, so search stays on the free public providers.
-    environment.FIRECRAWL_API_URL = "http://127.0.0.1:${toString config.services.firecrawl.port}";
+    # Search goes to Firecrawl's SearXNG and pages are read through Firecrawl.
+    environment = {
+      FIRECRAWL_API_URL = "http://127.0.0.1:${toString config.services.firecrawl.port}";
+      SEARXNG_URL = "http://127.0.0.1:${toString config.services.firecrawl.searxngPort}";
+    };
     settings.web = {
-      search_backend = "exa";
+      search_backend = "searxng";
       extract_backend = "firecrawl";
     };
   };

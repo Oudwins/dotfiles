@@ -35,6 +35,21 @@ let
     after = [ "${serviceName}-network.service" ];
     requires = [ "${serviceName}-network.service" ];
   };
+  # SearXNG, Firecrawl's search engine. Only reachable from this host, so no
+  # rate limiter; the JSON format is what Firecrawl and other clients query.
+  searxngSettings = (pkgs.formats.yaml { }).generate "searxng-settings.yml" {
+    use_default_settings = true;
+    server = {
+      limiter = false;
+      image_proxy = false;
+      public_instance = false;
+    };
+    search.formats = [
+      "html"
+      "json"
+    ];
+  };
+  searxngEnv = "${cfg.dataDir}/searxng.env";
 in
 {
   imports = [
@@ -54,6 +69,12 @@ in
       type = lib.types.port;
       default = 3002;
       description = "Host port for the Firecrawl API.";
+    };
+
+    searxngPort = lib.mkOption {
+      type = lib.types.port;
+      default = 8888;
+      description = "Loopback port for SearXNG, Firecrawl's search engine.";
     };
 
     dataDir = lib.mkOption {
@@ -88,6 +109,16 @@ in
           serviceConfig.Type = "oneshot";
           script = ''
             ${dockerBin} network inspect ${networkName} >/dev/null 2>&1 || ${dockerBin} network create ${networkName} --subnet 172.22.0.0/16
+          '';
+        };
+
+        # SearXNG wants a secret key; one generated on first start does.
+        "${serviceName}-searxng" = networkDependency // {
+          preStart = ''
+            if [ ! -s ${searxngEnv} ]; then
+              umask 077
+              echo "SEARXNG_SECRET=$(${pkgs.openssl}/bin/openssl rand -hex 32)" > ${searxngEnv}
+            fi
           '';
         };
 
@@ -147,6 +178,7 @@ in
           CRAWL_CONCURRENT_REQUESTS = "6";
           MAX_CONCURRENT_JOBS = "3";
           BROWSER_POOL_SIZE = "4";
+          SEARXNG_ENDPOINT = "http://${serviceName}-searxng:8080";
         } // cfg.environment;
         environmentFiles = [ cfg.environmentFile ];
         networks = [ networkName ];
@@ -184,6 +216,16 @@ in
           "--memory-swap=4g"
           "--tmpfs=/tmp/.cache:noexec,nosuid,size=1g"
         ];
+      };
+
+      firecrawl-searxng = {
+        image = "docker.io/searxng/searxng@sha256:d33fb80abb0cfc1fcb131d2d6eb85f9de0db11c6b0c37b173f2131611cc5566e";
+        autoStart = true;
+        serviceName = "${serviceName}-searxng";
+        ports = [ "127.0.0.1:${toString cfg.searxngPort}:8080" ];
+        environmentFiles = [ searxngEnv ];
+        volumes = [ "${searxngSettings}:/etc/searxng/settings.yml:ro" ];
+        networks = [ networkName ];
       };
 
       firecrawl-redis = {
