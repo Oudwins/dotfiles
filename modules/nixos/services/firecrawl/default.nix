@@ -35,26 +35,14 @@ let
     after = [ "${serviceName}-network.service" ];
     requires = [ "${serviceName}-network.service" ];
   };
-  # SearXNG, Firecrawl's search engine. Only reachable from this host, so no
-  # rate limiter; the JSON format is what Firecrawl and other clients query.
-  searxngSettings = (pkgs.formats.yaml { }).generate "searxng-settings.yml" {
-    use_default_settings = true;
-    server = {
-      limiter = false;
-      image_proxy = false;
-      public_instance = false;
-    };
-    search.formats = [
-      "html"
-      "json"
-    ];
-  };
-  searxngEnv = "${cfg.dataDir}/searxng.env";
+  # With SearXNG on, Firecrawl searches through it instead of scraping DuckDuckGo.
+  searxng = config.services.searxng.enable;
 in
 {
   imports = [
     (configLib.relativeToRoot "modules/nixos/services/containers")
     (configLib.relativeToRoot "modules/nixos/services/nginx")
+    (configLib.relativeToRoot "modules/nixos/services/searxng")
   ];
 
   options.services.firecrawl = {
@@ -69,12 +57,6 @@ in
       type = lib.types.port;
       default = 3002;
       description = "Host port for the Firecrawl API.";
-    };
-
-    searxngPort = lib.mkOption {
-      type = lib.types.port;
-      default = 8888;
-      description = "Loopback port for SearXNG, Firecrawl's search engine.";
     };
 
     dataDir = lib.mkOption {
@@ -94,12 +76,14 @@ in
     systemd.tmpfiles.rules = [ "d ${cfg.dataDir}/postgres 0777 root root - -" ];
 
     systemd.services =
-      lib.genAttrs [
+      lib.genAttrs ([
         "${serviceName}-playwright"
         "${serviceName}-redis"
         "${serviceName}-rabbitmq"
         "${serviceName}-postgres"
       ]
+      ++ lib.optional searxng "searxng"
+      )
         (_: networkDependency)
       // {
         "${serviceName}-network" = {
@@ -109,16 +93,6 @@ in
           serviceConfig.Type = "oneshot";
           script = ''
             ${dockerBin} network inspect ${networkName} >/dev/null 2>&1 || ${dockerBin} network create ${networkName} --subnet 172.22.0.0/16
-          '';
-        };
-
-        # SearXNG wants a secret key; one generated on first start does.
-        "${serviceName}-searxng" = networkDependency // {
-          preStart = ''
-            if [ ! -s ${searxngEnv} ]; then
-              umask 077
-              echo "SEARXNG_SECRET=$(${pkgs.openssl}/bin/openssl rand -hex 32)" > ${searxngEnv}
-            fi
           '';
         };
 
@@ -178,8 +152,9 @@ in
           CRAWL_CONCURRENT_REQUESTS = "6";
           MAX_CONCURRENT_JOBS = "3";
           BROWSER_POOL_SIZE = "4";
-          SEARXNG_ENDPOINT = "http://${serviceName}-searxng:8080";
-        } // cfg.environment;
+        }
+        // lib.optionalAttrs searxng { SEARXNG_ENDPOINT = "http://searxng:8080"; }
+        // cfg.environment;
         environmentFiles = [ cfg.environmentFile ];
         networks = [ networkName ];
         dependsOn = [
@@ -218,16 +193,6 @@ in
         ];
       };
 
-      firecrawl-searxng = {
-        image = "docker.io/searxng/searxng@sha256:d33fb80abb0cfc1fcb131d2d6eb85f9de0db11c6b0c37b173f2131611cc5566e";
-        autoStart = true;
-        serviceName = "${serviceName}-searxng";
-        ports = [ "127.0.0.1:${toString cfg.searxngPort}:8080" ];
-        environmentFiles = [ searxngEnv ];
-        volumes = [ "${searxngSettings}:/etc/searxng/settings.yml:ro" ];
-        networks = [ networkName ];
-      };
-
       firecrawl-redis = {
         image = "redis:alpine";
         autoStart = true;
@@ -260,7 +225,8 @@ in
         volumes = [ "${cfg.dataDir}/postgres:/var/lib/postgresql/data" ];
         networks = [ networkName ];
       };
-    };
+    }
+    // lib.optionalAttrs searxng { searxng.networks = [ networkName ]; };
 
     networking.firewall.allowedTCPPorts = [ 80 443 ];
 
