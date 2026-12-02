@@ -112,6 +112,12 @@ mykeyboardlayout = awful.widget.keyboardlayout()
 mytextclock = wibox.widget.textclock()
 awful.spawn.with_shell("pgrep -x blueman-applet >/dev/null || blueman-applet")
 awful.spawn("nm-applet")
+-- Resident Ghostty for vars.terminal_window. Started here rather than by
+-- systemd so its shells get the session environment; a copy started while
+-- one is running (awesome restart) exits without opening a window.
+if terminal == "ghostty" then
+    awful.spawn("ghostty --gtk-single-instance=true --initial-window=false --quit-after-last-window-closed=false", false)
+end
 
 -- Awesome has one system tray; keep it on the screen being used.
 local systray = wibox.widget.systray()
