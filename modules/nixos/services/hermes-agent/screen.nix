@@ -51,4 +51,12 @@ in
       recommendedProxySettings = true;
     };
   };
+
+  my.dashboard.services.hermes = {
+    label = "Hermes";
+    description = "Agent web app and its screen";
+    url = "https://${host}";
+    category = "agents";
+    icon = "mdi-robot-outline";
+  };
 }
