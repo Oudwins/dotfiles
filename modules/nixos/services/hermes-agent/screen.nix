@@ -40,10 +40,7 @@ in
     };
   };
 
-  networking.firewall.allowedTCPPorts = [
-    80
-    443
-  ];
+  networking.firewall.allowedTCPPorts = [ 443 ];
 
   services.nginx.virtualHosts.${host} = {
     useACMEHost = "${config.my.server.location}.${config.my.domain}";
