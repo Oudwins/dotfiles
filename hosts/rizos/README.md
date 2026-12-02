@@ -2,7 +2,7 @@
 
 - One NVMe disk: `/dev/nvme0n1` (approximately 1 TB).
 - UEFI boot, 1 GiB unencrypted EFI partition, remaining space LUKS2 + ext4 root.
-- No swap partition. All OS data, including `/nix`, lives inside LUKS.
+- No swap partition; zram swap only. All OS data, including `/nix`, lives inside LUKS.
 - Wired IPv4 DHCP, with the same MAC-based client identity in both boot stages.
 - Early-boot SSH on **2222**, normal SSH on **22**.
 - Both use the shared root authorized-key list: `id_ed25519` and `id_master`.
