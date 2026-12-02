@@ -14,7 +14,6 @@
       "networkmanager"
       "wheel"
       "libvirtd"
-      "docker"
       "video"
       "ydotool"
       "uinput"
