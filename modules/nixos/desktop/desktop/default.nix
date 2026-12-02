@@ -37,6 +37,8 @@
 
   programs.thunar.enable = true;
   programs.thunar.plugins = [ pkgs.xfce.thunar-archive-plugin ];
+  # thunar.service ships without [Install]; start the daemon at login so launches reuse it
+  systemd.user.services.thunar.wantedBy = [ "graphical-session.target" ];
   programs.xfconf.enable = true;
 
   console = {
