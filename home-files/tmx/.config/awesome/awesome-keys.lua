@@ -143,7 +143,7 @@ local globalkeys = gears.table.join(
     end,
               {description = "Launch screenshot", group = "launcher"}),
 
-    awful.key({ vars.modkey,           }, "t", function () awful.spawn(vars.terminal) end,
+    awful.key({ vars.modkey,           }, "t", function () awful.spawn.with_shell(vars.terminal_window) end,
               {description = "open a terminal", group = "launcher"}),
     awful.key({ vars.modkey,           }, "d", dmenu_picker_leader,
               {description = "Launch dmenu scripts", group = "launcher"}),

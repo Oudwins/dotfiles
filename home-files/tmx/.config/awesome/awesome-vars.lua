@@ -6,6 +6,9 @@ local awful = require("awful")
 
 -- This is used later as the default terminal and editor to run.
 M.terminal = os.getenv("TERMINAL") or "xterm"
+-- Ghostty opens windows in the resident instance rc.lua starts, much faster
+-- than a new process. A new process is the fallback if that fails.
+M.terminal_window = M.terminal == "ghostty" and "ghostty +new-window || ghostty" or M.terminal
 M.editor = os.getenv("EDITOR") or "vim"
 M.browserPersonal = os.getenv("BROWSER_PERSONAL") or "brave"
 M.browserWork = os.getenv("BROWSER_WORK") or "google-chrome"
