@@ -9,12 +9,9 @@
         swtpm.enable = true;
       };
     };
-    docker = {
+    docker.rootless = {
       enable = true;
-      rootless = {
-        enable = true;
-        setSocketVariable = true;
-      };
+      setSocketVariable = true;
     };
   };
 
