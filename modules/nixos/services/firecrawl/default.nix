@@ -35,11 +35,14 @@ let
     after = [ "${serviceName}-network.service" ];
     requires = [ "${serviceName}-network.service" ];
   };
+  # With SearXNG on, Firecrawl searches through it instead of scraping DuckDuckGo.
+  searxng = config.services.searxng.enable;
 in
 {
   imports = [
     (configLib.relativeToRoot "modules/nixos/services/containers")
     (configLib.relativeToRoot "modules/nixos/services/nginx")
+    (configLib.relativeToRoot "modules/nixos/services/searxng")
   ];
 
   options.services.firecrawl = {
@@ -73,12 +76,14 @@ in
     systemd.tmpfiles.rules = [ "d ${cfg.dataDir}/postgres 0777 root root - -" ];
 
     systemd.services =
-      lib.genAttrs [
+      lib.genAttrs ([
         "${serviceName}-playwright"
         "${serviceName}-redis"
         "${serviceName}-rabbitmq"
         "${serviceName}-postgres"
       ]
+      ++ lib.optional searxng "searxng"
+      )
         (_: networkDependency)
       // {
         "${serviceName}-network" = {
@@ -147,7 +152,9 @@ in
           CRAWL_CONCURRENT_REQUESTS = "6";
           MAX_CONCURRENT_JOBS = "3";
           BROWSER_POOL_SIZE = "4";
-        } // cfg.environment;
+        }
+        // lib.optionalAttrs searxng { SEARXNG_ENDPOINT = "http://searxng:8080"; }
+        // cfg.environment;
         environmentFiles = [ cfg.environmentFile ];
         networks = [ networkName ];
         dependsOn = [
@@ -218,7 +225,8 @@ in
         volumes = [ "${cfg.dataDir}/postgres:/var/lib/postgresql/data" ];
         networks = [ networkName ];
       };
-    };
+    }
+    // lib.optionalAttrs searxng { searxng.networks = [ networkName ]; };
 
     networking.firewall.allowedTCPPorts = [ 80 443 ];
 

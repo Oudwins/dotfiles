@@ -61,12 +61,22 @@
   services.hermes-agent = {
     environmentFiles = [ config.sops.templates."hermes-executor.env".path ];
     container.extraOptions = [ "--env-file=${config.sops.templates."hermes-executor.env".path}" ];
+    # Search goes to SearXNG and pages are read through Firecrawl.
+    environment = {
+      FIRECRAWL_API_URL = "http://127.0.0.1:${toString config.services.firecrawl.port}";
+      SEARXNG_URL = "http://127.0.0.1:${toString config.services.searxng.port}";
+    };
+    settings.web = {
+      search_backend = "searxng";
+      extract_backend = "firecrawl";
+    };
   };
   sops.secrets."firecrawl/env_file" = { };
   services.firecrawl = {
     enable = true;
     environmentFile = config.sops.secrets."firecrawl/env_file".path;
   };
+  services.searxng.enable = true;
 
   my.hermes-agent.matrix = {
     homeserver = "https://matrix.${config.my.domain}";
