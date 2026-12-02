@@ -16,7 +16,6 @@
       "libvirtd"
       "docker"
       "video"
-      "davfs2"
       "ydotool"
       "uinput"
     ];

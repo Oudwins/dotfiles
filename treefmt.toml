@@ -113,7 +113,6 @@ excludes = [
   "modules/nixos/core/server-base/default.nix",
   "modules/nixos/core/server-base/hardware-acceleration.nix",
   "modules/nixos/desktop/desktop/default.nix",
-  "modules/nixos/desktop/filesystems/default.nix",
   "modules/nixos/desktop/flatpak.nix",
   "modules/nixos/desktop/virtualization/default.nix",
   "modules/nixos/hardware/disko/simpleDisko.nix",
