@@ -37,9 +37,16 @@
 
   programs.thunar.enable = true;
   programs.thunar.plugins = [ pkgs.xfce.thunar-archive-plugin ];
-  # thunar.service ships without [Install]; start the daemon at login so launches reuse it
-  systemd.user.services.thunar.wantedBy = [ "graphical-session.target" ];
+  # thunar.service ships without [Install]; start the daemon at login so launches reuse it.
+  # Order it after the target: otherwise the target waits on Thunar, Thunar waits on
+  # xdg-desktop-portal-gtk, which waits on the target, until a 25s D-Bus timeout.
+  systemd.user.services.thunar = {
+    wantedBy = [ "graphical-session.target" ];
+    after = [ "graphical-session.target" ];
+  };
   programs.xfconf.enable = true;
+  # udiskie automounts; without thunar-volman installed this only logs errors on device add
+  home-manager.users.${config.my.username}.xfconf.settings.thunar.misc-volume-management = false;
 
   console = {
     packages = [ pkgs.terminus_font ];
