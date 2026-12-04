@@ -1,4 +1,4 @@
-{ config, configLib, inputs, lib, ... }@args:
+{ config, configLib, inputs, lib, pkgs, ... }@args:
 
 {
   imports = [
@@ -35,6 +35,8 @@
     (configLib.relativeToRoot "modules/nixos/services/firecrawl")
     (configLib.relativeToRoot "modules/nixos/services/matrix")
     (configLib.relativeToRoot "modules/nixos/services/matrix/whatsapp.nix")
+    (configLib.relativeToRoot "modules/nixos/services/frigate")
+    ./cameras.nix
     inputs.hermes-agent.nixosModules.default
   ];
 
@@ -85,6 +87,21 @@
   systemd.services.rustfs.unitConfig.RequiresMountsFor = [
     config.services.rustfs.settings.RUSTFS_VOLUMES
   ];
+  # Frigate's recordings live on the HDD pool too. Its recordings path is fixed,
+  # so the pool directory is bind-mounted over it, where both Frigate and the
+  # nginx that plays them back see it; Frigate waits for the mount.
+  systemd.tmpfiles.rules = [ "d /srv/storage/frigate/recordings 0750 frigate frigate -" ];
+  fileSystems."/var/lib/frigate/recordings" = {
+    device = "/srv/storage/frigate/recordings";
+    fsType = "none";
+    # The source directory comes from tmpfiles, after the pool is mounted.
+    options = [
+      "bind"
+      "nofail"
+      "x-systemd.after=systemd-tmpfiles-setup.service"
+    ];
+  };
+  systemd.services.frigate.unitConfig.RequiresMountsFor = [ "/var/lib/frigate/recordings" ];
   # Reads every copy monthly and repairs bad blocks from the other drive.
   services.btrfs.autoScrub.enable = true;
 
@@ -101,6 +118,12 @@
   my.server.security.level = "intranet";
   networking.hostName = "vela";
   time.timeZone = "Europe/Madrid";
+
+  # VA-API on the i7-8700's UHD 630, for Frigate's video decoding.
+  hardware.graphics = {
+    enable = true;
+    extraPackages = [ pkgs.intel-media-driver ];
+  };
 
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;

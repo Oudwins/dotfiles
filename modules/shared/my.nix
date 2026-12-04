@@ -34,6 +34,12 @@ in
       from = str "no-reply@${config.my.domain}";
       passwordFile = mkOption { type = types.str; };
     };
+    # Frigate's cameras by name: services.frigate.cameras without passwordFile,
+    # which the host fills from sops. Values come from soft secrets.
+    frigate.cameras = mkOption {
+      type = types.attrsOf (types.attrsOf types.str);
+      default = { };
+    };
     # MagicDNS suffix of the tailnet, e.g. "tailXXXX.ts.net".
     tailnet = required;
     # Single sign-on (modules/nixos/services/sso). Service modules that support
@@ -99,6 +105,7 @@ in
       vaultwarden = "warden";
       solidtime = "time";
       immich = "immich";
+      frigate = "frigate";
       mealie = "mealie";
       memos = "memos";
       executor = "executor";
