@@ -6,13 +6,15 @@
   config,
   configLib,
   lib,
+  pkgs,
   ...
 }:
 
 let
   cfg = config.services.frigate;
   host = "${config.my.services.frigate.subdomain}.${config.my.server.location}.${config.my.domain}";
-  # go2rtc fills ${<camera>_password} from its credential of that name.
+  # go2rtc fills ${<camera>_password} from its credential of that name, which
+  # holds the URL-encoded password.
   password = name: "\${${name}_password}";
   # Per camera type, the go2rtc sources of the full-resolution stream that is
   # recorded and played live, and of the low-resolution one detection runs on.
@@ -20,14 +22,16 @@ let
     reolink =
       name: camera:
       let
-        flv =
-          stream:
-          "ffmpeg:http://${camera.address}/flv?port=1935&app=bcs&stream=channel0_${stream}.bcs&user=${camera.user}&password=${password name}";
+        rtsp =
+          stream: "rtsp://${camera.user}:${password name}@${camera.address}:554/h264Preview_01_${stream}";
       in
       {
         # Adds an Opus copy of the audio, which the browser's live view needs.
-        record = "${flv "main"}#video=copy#audio=copy#audio=opus";
-        detect = flv "ext";
+        record = [
+          (rtsp "main")
+          "ffmpeg:${name}#audio=opus"
+        ];
+        detect = rtsp "sub";
       };
   };
   restream = name: "rtsp://127.0.0.1:8554/${name}";
@@ -79,9 +83,27 @@ in
         ) cfg.cameras;
       };
     };
-    systemd.services.go2rtc.serviceConfig.LoadCredential = lib.mapAttrsToList (
-      name: camera: "${name}_password:${camera.passwordFile}"
-    ) cfg.cameras;
+    systemd.services.go2rtc.serviceConfig = {
+      LoadCredential = lib.mapAttrsToList (
+        name: camera: "${name}_password:${camera.passwordFile}"
+      ) cfg.cameras;
+      RuntimeDirectory = "go2rtc";
+      RuntimeDirectoryMode = "0700";
+      # go2rtc pastes credentials into the URLs as they are, so it gets
+      # URL-encoded copies of them. Same config file as nixpkgs' ExecStart.
+      ExecStart = lib.mkForce (
+        pkgs.writeShellScript "go2rtc" ''
+          dir=$RUNTIME_DIRECTORY/credentials
+          mkdir -p "$dir"
+          shopt -s nullglob
+          for file in ''${CREDENTIALS_DIRECTORY:+$CREDENTIALS_DIRECTORY/*}; do
+            ${lib.getExe pkgs.jq} -Rr @uri < "$file" > "$dir/''${file##*/}"
+          done
+          CREDENTIALS_DIRECTORY=$dir exec ${lib.getExe config.services.go2rtc.package} \
+            -config ${(pkgs.formats.yaml { }).generate "go2rtc.yaml" config.services.go2rtc.settings}
+        ''
+      );
+    };
 
     services.frigate = {
       enable = true;
@@ -97,7 +119,7 @@ in
         };
         record = {
           enabled = true;
-          continuous.days = 3;
+          continuous.days = 14;
           alerts.retain.days = 30;
           detections.retain.days = 30;
         };
