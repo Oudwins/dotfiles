@@ -17,6 +17,7 @@
         specialArgs = args;
       };
     }
+    ./storage.nix
 
     # Users
     (configLib.relativeToRoot "users/tmx/server.nix")
@@ -77,6 +78,15 @@
     environmentFile = config.sops.secrets."firecrawl/env_file".path;
   };
   services.searxng.enable = true;
+
+  # RustFS keeps its data on the HDD pool (storage.nix), and waits for it to be
+  # mounted rather than writing to the NVMe directory underneath.
+  services.rustfs.settings.RUSTFS_VOLUMES = "/srv/storage/rustfs";
+  systemd.services.rustfs.unitConfig.RequiresMountsFor = [
+    config.services.rustfs.settings.RUSTFS_VOLUMES
+  ];
+  # Reads every copy monthly and repairs bad blocks from the other drive.
+  services.btrfs.autoScrub.enable = true;
 
   my.hermes-agent.matrix = {
     homeserver = "https://matrix.${config.my.domain}";
