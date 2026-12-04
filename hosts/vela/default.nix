@@ -36,6 +36,7 @@
     (configLib.relativeToRoot "modules/nixos/services/matrix")
     (configLib.relativeToRoot "modules/nixos/services/matrix/whatsapp.nix")
     (configLib.relativeToRoot "modules/nixos/services/frigate")
+    ./cameras.nix
     inputs.hermes-agent.nixosModules.default
   ];
 
