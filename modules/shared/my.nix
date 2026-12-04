@@ -99,6 +99,7 @@ in
       vaultwarden = "warden";
       solidtime = "time";
       immich = "immich";
+      frigate = "frigate";
       mealie = "mealie";
       memos = "memos";
       executor = "executor";
