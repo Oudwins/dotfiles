@@ -17,7 +17,9 @@ let
   # holds the URL-encoded password.
   password = name: "\${${name}_password}";
   # Per camera type, the go2rtc sources of the full-resolution stream that is
-  # recorded and played live, and of the low-resolution one detection runs on.
+  # recorded and played live, and of the low-resolution one detection runs on,
+  # and the motion mask over the camera's on-screen clock, whose ticking would
+  # otherwise count as motion every second.
   sources = {
     reolink =
       name: camera:
@@ -32,6 +34,8 @@ let
           "ffmpeg:${name}#audio=opus"
         ];
         detect = rtsp "sub";
+        # The clock's default place, top centre, in fractions of the frame.
+        clockMask = "0.24,0,0.74,0,0.74,0.08,0.24,0.08";
       };
   };
   restream = name: "rtsp://127.0.0.1:8554/${name}";
@@ -111,19 +115,37 @@ in
       # The iGPU decodes the streams.
       vaapiDriver = "iHD";
       settings = {
+        # Frigate doesn't run these; its UI only plays streams listed here
+        # over MSE/WebRTC, which nginx proxies to go2rtc.
+        go2rtc.streams = config.services.go2rtc.settings.streams;
+        # Push notifications for alerts, to devices registered in the UI.
+        # Settings > Notifications turns them off per camera until the next
+        # restart, which turns them back on.
+        notifications = {
+          enabled = true;
+          email = config.my.email;
+        };
         ffmpeg.hwaccel_args = "preset-vaapi";
         # The bundled CPU model; detecting on the low-resolution streams is light work.
         detectors.cpu = {
           type = "cpu";
           num_threads = 2;
         };
+        # Off by default since 0.16.
+        detect.enabled = true;
+        # Only footage with motion is kept.
         record = {
           enabled = true;
-          continuous.days = 14;
+          motion.days = 14;
           alerts.retain.days = 30;
           detections.retain.days = 30;
         };
-        cameras = lib.mapAttrs (name: _: {
+        snapshots = {
+          enabled = true;
+          retain.default = 30;
+        };
+        cameras = lib.mapAttrs (name: camera: {
+          motion.mask = (sources.${camera.type} name camera).clockMask;
           ffmpeg.inputs = [
             {
               path = restream name;
@@ -136,8 +158,11 @@ in
               roles = [ "detect" ];
             }
           ];
-          # Live view plays the record stream from go2rtc.
-          live.streams.Main = name;
+          # Live view plays the record stream, or the detect stream on a slow link.
+          live.streams = {
+            Main = name;
+            Sub = "${name}_detect";
+          };
         }) cfg.cameras;
       };
     };
