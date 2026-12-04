@@ -142,6 +142,40 @@ in
       };
     };
 
+    # Frigate keeps its users in its database, so after each start this sets
+    # admin's password from sops through the internal API, which treats local
+    # requests as admin. Only when the password differs: a change logs out
+    # every session.
+    sops.secrets."frigate/admin_password".restartUnits = [ "frigate-admin-password.service" ];
+    systemd.services.frigate-admin-password = {
+      description = "Set Frigate's admin password";
+      after = [ "frigate.service" ];
+      partOf = [ "frigate.service" ];
+      wantedBy = [ "frigate.service" ];
+      path = [
+        pkgs.curl
+        pkgs.jq
+      ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        DynamicUser = true;
+        LoadCredential = "password:${config.sops.secrets."frigate/admin_password".path}";
+      };
+      script = ''
+        api=http://127.0.0.1:5000/api
+        password=$CREDENTIALS_DIRECTORY/password
+        curl -sf --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null $api/version
+        if jq -Rs '{user: "admin", password: rtrimstr("\n")}' < "$password" \
+          | curl -sf -o /dev/null -H 'Content-Type: application/json' -d @- $api/login; then
+          exit 0
+        fi
+        jq -Rs '{password: rtrimstr("\n")}' < "$password" \
+          | curl -sf -o /dev/null -X PUT -H 'Content-Type: application/json' -d @- $api/users/admin/password
+        echo "Set admin's password"
+      '';
+    };
+
     services.nginx.virtualHosts.${host} = {
       useACMEHost = "${config.my.server.location}.${config.my.domain}";
       addSSL = true;
