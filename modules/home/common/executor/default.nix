@@ -202,6 +202,12 @@ let
           default = [ ];
           description = "Environment variable names whose values are configured through Executor.";
         };
+
+        secretHeaders = mkOption {
+          type = types.listOf types.str;
+          default = [ ];
+          description = "HTTP header names whose values are set on each Executor connection, so one remote server can serve several accounts.";
+        };
       };
     }
   );
@@ -321,14 +327,38 @@ let
     ];
   };
 
+  # Secret headers work the same way, each reading the connection value named
+  # after its header.
+  headersTemplate = server: {
+    slug = "headers";
+    kind = "apikey";
+    placements = map (name: {
+      carrier = "header";
+      inherit name;
+      variable = name;
+    }) server.secretHeaders;
+  };
+  headersAddTemplate = server: {
+    slug = "headers";
+    type = "apiKey";
+    headers = lib.genAttrs server.secretHeaders (name: [
+      {
+        type = "variable";
+        inherit name;
+      }
+    ]);
+  };
+
   authTemplate =
-    server: bearer:
+    server: bearer: headers:
     if server.authentication == "bearer" then
       lib.optional (server.alternativeAuthentication != null) {
         slug = server.alternativeAuthentication;
         kind = server.alternativeAuthentication;
       }
       ++ [ (bearer // { slug = server.tokenTemplate; }) ]
+    else if server.secretHeaders != [ ] then
+      [ (headers server) ]
     else if server.transport == "stdio" && server.secretEnvironmentVariables != [ ] then
       [
         {
@@ -371,7 +401,7 @@ let
   apiServer =
     slug: server:
     let
-      authenticationTemplate = authTemplate server bearerTemplate;
+      authenticationTemplate = authTemplate server bearerTemplate headersTemplate;
       serverConfig =
         if server.transport == "remote" then
           {
@@ -403,7 +433,7 @@ let
           headers
           queryParams
           ;
-        authenticationTemplate = authTemplate server bearerAddTemplate;
+        authenticationTemplate = authTemplate server bearerAddTemplate headersAddTemplate;
       }
       // lib.optionalAttrs (server.transport == "stdio") {
         inherit (server) command args;
@@ -450,7 +480,9 @@ let
         ;
       inherit (server) tokenFile tokenConnectionName tokenTemplate;
       needsDefaultConnection =
-        server.authentication == "none" && server.secretEnvironmentVariables == [ ];
+        server.authentication == "none"
+        && server.secretEnvironmentVariables == [ ]
+        && server.secretHeaders == [ ];
     };
 
   openapiFileIntegration =
@@ -895,6 +927,11 @@ in
           {
             assertion = server.transport != "stdio" || server.authentication == "none";
             message = "services.executor.mcpServers.${slug}.authentication is only supported for remote MCP servers";
+          }
+          {
+            assertion =
+              server.secretHeaders == [ ] || (server.transport == "remote" && server.authentication == "none");
+            message = "services.executor.mcpServers.${slug}.secretHeaders needs a remote MCP server with authentication = \"none\"";
           }
           {
             assertion = (server.authentication == "bearer") == (server.tokenFile != null);
