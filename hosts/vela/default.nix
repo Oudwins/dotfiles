@@ -1,5 +1,27 @@
 { config, configLib, inputs, lib, pkgs, ... }@args:
 
+let
+  exitProxy = config.services.exit-node-control.proxy;
+  exitProxyForContainers = "http://host.docker.internal:${toString config.services.exit-node-control.proxyPort}";
+  llmHost = lib.head (
+    lib.splitString "/" (lib.removePrefix "https://" config.services.hermes-agent.settings.model.base_url)
+  );
+  # LLM, speech, model metadata, Matrix, Executor and the tailnet stay direct.
+  noProxy = lib.concatStringsSep "," [
+    "127.0.0.1"
+    "localhost"
+    "::1"
+    llmHost
+    "models.dev"
+    "elevenlabs.io"
+    config.my.domain
+    "ts.net"
+    "100.64.0.0/10"
+  ];
+  exitProxyEnvironment =
+    lib.genAttrs [ "HTTP_PROXY" "HTTPS_PROXY" "http_proxy" "https_proxy" ] (_: exitProxy)
+    // lib.genAttrs [ "NO_PROXY" "no_proxy" ] (_: noProxy);
+in
 {
   imports = [
     ./hardware-configuration.nix
@@ -33,6 +55,7 @@
     (configLib.relativeToRoot "modules/nixos/services/whatsapp-mcp")
     (configLib.relativeToRoot "modules/nixos/services/executor")
     (configLib.relativeToRoot "modules/nixos/services/firecrawl")
+    (configLib.relativeToRoot "modules/nixos/services/exit-node-control")
     (configLib.relativeToRoot "modules/nixos/services/matrix")
     (configLib.relativeToRoot "modules/nixos/services/matrix/whatsapp.nix")
     (configLib.relativeToRoot "modules/nixos/services/frigate")
@@ -68,18 +91,46 @@
     environment = {
       FIRECRAWL_API_URL = "http://127.0.0.1:${toString config.services.firecrawl.port}";
       SEARXNG_URL = "http://127.0.0.1:${toString config.services.searxng.port}";
-    };
-    settings.web = {
-      search_backend = "searxng";
-      extract_backend = "firecrawl";
+    }
+    // exitProxyEnvironment;
+    mcpServers.exit-node.url = config.services.exit-node-control.mcpUrl;
+    settings = {
+      web = {
+        search_backend = "searxng";
+        extract_backend = "firecrawl";
+      };
+      # Matrix ignores NO_PROXY, so the gateway must not read the proxy variables.
+      gateway.trust_env = false;
+      # execute_code drops environment variables not listed here.
+      terminal.env_passthrough = builtins.attrNames exitProxyEnvironment;
+      browser.chromium_args = [
+        "--proxy-server=${exitProxy}"
+        "--proxy-bypass-list=${config.my.domain};*.${config.my.domain};*.ts.net;100.64.0.0/10"
+      ];
     };
   };
   sops.secrets."firecrawl/env_file" = { };
   services.firecrawl = {
     enable = true;
     environmentFile = config.sops.secrets."firecrawl/env_file".path;
+    proxy = exitProxyForContainers;
   };
-  services.searxng.enable = true;
+  services.searxng = {
+    enable = true;
+    proxy = exitProxyForContainers;
+  };
+
+  # Hermes's web traffic (search, page extraction, its browser and shell) leaves
+  # through the exit node picked at exitnode.vela.<domain> or by Hermes over MCP,
+  # so results match where the user is. Everything else on vela stays direct.
+  services.exit-node-control.enable = true;
+  # The containers reach the proxy through the host's address on their bridge.
+  virtualisation.oci-containers.containers = lib.genAttrs [
+    "searxng"
+    "firecrawl"
+    "firecrawl-playwright"
+  ] (_: { extraOptions = [ "--add-host=host.docker.internal:host-gateway" ]; });
+  networking.firewall.interfaces."br-+".allowedTCPPorts = [ config.services.exit-node-control.proxyPort ];
 
   # RustFS keeps its data on the HDD pool (storage.nix), and waits for it to be
   # mounted rather than writing to the NVMe directory underneath.
