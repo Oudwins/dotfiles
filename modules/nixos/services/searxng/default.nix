@@ -11,18 +11,21 @@
 
 let
   cfg = config.services.searxng;
-  settings = (pkgs.formats.yaml { }).generate "searxng-settings.yml" {
-    use_default_settings = true;
-    server = {
-      limiter = false;
-      image_proxy = false;
-      public_instance = false;
-    };
-    search.formats = [
-      "html"
-      "json"
-    ];
-  };
+  settings = (pkgs.formats.yaml { }).generate "searxng-settings.yml" (
+    {
+      use_default_settings = true;
+      server = {
+        limiter = false;
+        image_proxy = false;
+        public_instance = false;
+      };
+      search.formats = [
+        "html"
+        "json"
+      ];
+    }
+    // lib.optionalAttrs (cfg.proxy != null) { outgoing.proxies."all://" = [ cfg.proxy ]; }
+  );
   envFile = "${cfg.dataDir}/searxng.env";
 in
 {
@@ -41,6 +44,12 @@ in
       type = lib.types.str;
       default = "/var/lib/searxng";
       description = "Directory for SearXNG's generated secret key.";
+    };
+
+    proxy = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "HTTP proxy, as the container reaches it, that searches go out through.";
     };
   };
 
