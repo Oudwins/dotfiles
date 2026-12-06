@@ -15,6 +15,13 @@ let
   model_config = {
     transport = "openai";
     inherit model;
+    # Reasoning counts against Honcho's output caps (2500 tokens for the
+    # deriver, 250 for minimal dialectic); deepseek's fills them and returns
+    # nothing.
+    thinking_effort = "none";
+    # OpenCode Go rejects requests without it (MissingSessionID); other
+    # providers ignore it.
+    overrides.provider_params.extra_headers.x-opencode-session = "honcho";
   };
 in
 {
@@ -55,7 +62,12 @@ in
     };
 
     # Hermes finds a memory provider by its directory name, which extraPlugins
-    # would make nix-managed-honcho.
-    systemd.tmpfiles.rules = [ "L+ ${cfg.stateDir}/.hermes/plugins/honcho - - - - ${plugin}" ];
+    # would make nix-managed-honcho. The link must belong to the hermes user:
+    # the container's entrypoint chowns everything else, which would follow
+    # the link into the read-only store.
+    system.activationScripts.hermes-honcho-plugin = lib.stringAfter [ "hermes-agent-setup" ] ''
+      ln -sfn ${plugin} ${cfg.stateDir}/.hermes/plugins/honcho
+      chown -h ${cfg.user}:${cfg.group} ${cfg.stateDir}/.hermes/plugins/honcho
+    '';
   };
 }
