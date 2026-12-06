@@ -160,6 +160,15 @@ in {
     lib.mkDefault config.sops.secrets."cloudflare/cert_credentials".path;
 
   networking.firewall.allowedTCPPorts = [ 25 143 465 587 993 ];
+  # Railway (non-Pro) blocks outbound 25/465/587, so expose SMTPS on 2465 too.
+  # NAT runs before the INPUT filter, so the rule above already admits it.
+  networking.firewall.extraCommands = ''
+    iptables -t nat -C PREROUTING -p tcp --dport 2465 -j REDIRECT --to-ports 465 2>/dev/null \
+      || iptables -t nat -A PREROUTING -p tcp --dport 2465 -j REDIRECT --to-ports 465
+  '';
+  networking.firewall.extraStopCommands = ''
+    iptables -t nat -D PREROUTING -p tcp --dport 2465 -j REDIRECT --to-ports 465 2>/dev/null || true
+  '';
 
   # nixos-mailserver requires a local DNSSEC-validating resolver
   services.unbound.enable = true;
