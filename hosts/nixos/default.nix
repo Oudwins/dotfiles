@@ -29,6 +29,7 @@ in
     enable = true;
     address = rizos "artifacts";
   };
+  agents.executor.cloudflare.enable = true;
 
   # virtual keyboard tool
   programs.ydotool = {
