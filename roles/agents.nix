@@ -3,7 +3,7 @@
 # only place these modules are imported and wired together. Import it from a
 # host and, to use another machine's service instead of the local one, set:
 #
-#   agents.llmproxy.address = "https://tubby.<tailnet>.ts.net:8317"; # remote proxy
+#   services.cli-proxy-api.address = "https://tubby.<tailnet>.ts.net:8317"; # remote proxy
 #   agents.executor.address = "https://executor.<tailnet>.ts.net/mcp"; # remote Executor
 #
 # Skills and commands live in agents/ and are linked by updateSymlinks.sh.
@@ -40,14 +40,16 @@ let
     llmproxy = {
       local = "http://llmproxy.localhost:8317";
       variable = "LLM_PROXY_URL";
+      inherit (config.services.cli-proxy-api) address;
     };
     executor = {
       local = "http://executor.localhost:4788/mcp";
       variable = "EXECUTOR_MCP_URL";
+      inherit (cfg.executor) address;
     };
   };
   endpoint =
-    name: if cfg.${name}.address == null then services.${name}.local else cfg.${name}.address;
+    name: if services.${name}.address == null then services.${name}.local else services.${name}.address;
   origin = url: builtins.head (builtins.match "(https?://[^/]+).*" url);
   agentVaultConfig = lib.importJSON ../home-files/tmx/.config/agent-vault/config.json;
   # The artifacts site agents publish to: this host's own, or another's.
@@ -87,7 +89,6 @@ in
 
   options.agents = {
     # The router forwards subpaths only to targets without a path.
-    llmproxy.address = address "/?" "https://tubby.example.ts.net:8317";
     executor.address = address "(/[^?#]*)?" "https://executor.example.ts.net/mcp";
     # Needs executor/cloudflare-token in the user's sops file.
     executor.cloudflare.enable = lib.mkEnableOption "the Cloudflare MCP in Executor, authenticated with an API token";
@@ -117,9 +118,6 @@ in
   };
 
   config = {
-    # LLM proxy
-    services.cli-proxy-api.enable = lib.mkDefault (cfg.llmproxy.address == null);
-
     home-manager.users.${user} =
       { config, ... }:
       {

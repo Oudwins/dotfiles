@@ -186,7 +186,7 @@ To use another machine's service, set its address in `hosts/<host>/default.nix`.
 This disables the local service:
 
 ```nix
-agents.llmproxy.address = "https://tubby.<tailnet>.ts.net:8317";
+services.cli-proxy-api.address = "https://tubby.<tailnet>.ts.net:8317";
 ```
 
 Addresses must use hostnames, such as Tailscale MagicDNS names, because Agent Vault

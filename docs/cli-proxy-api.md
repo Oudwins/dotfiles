@@ -6,11 +6,17 @@ SOPS and prepares private runtime files, then permanently drops UID/GID before
 executing the proxy. Your login user is not a member of the service group.
 
 Ordinary settings in `home-files/tmx/.cli-proxy-api/<profile>.yaml` are tracked and Stow-linked to
-`~/.cli-proxy-api/<profile>.yaml`, chosen per host with `services.cli-proxy-api.configFile`. Secrets live in **SOPS-encrypted**
+`~/.cli-proxy-api/<profile>.yaml`. Secrets live in **SOPS-encrypted**
 `sops/shared/cli-proxy-api-<profile>.yaml` in nix-secrets, one profile per proxy:
-`personal` on rizos (which nixos uses) and `work` on macos, chosen per host with
-`services.cli-proxy-api.secretsFile`. Only ciphertext and scripts enter the Nix store;
-Nix never decrypts or interpolates secret values during evaluation/build.
+`personal` on rizos (which nixos uses) and `work` on macos. A host selects a profile
+with `services.cli-proxy-api.profile` (default `personal`), which drives both
+`configFile` and `secretsFile`; override either directly if needed. Only ciphertext
+and scripts enter the Nix store; Nix never decrypts or interpolates secret values
+during evaluation/build.
+
+Set `services.cli-proxy-api.enable = true` to run the proxy on a host, or
+`services.cli-proxy-api.address = "https://<host>:8317"` to use another machine's
+proxy instead. That is the only host-specific configuration either way.
 
 The launcher merges them at runtime (including login commands). Nested mappings
 merge and lists replace, except upstream `api-keys.<provider>` groups merge by

@@ -11,6 +11,8 @@ let
   cfg = config.services.cli-proxy-api;
   user = if isDarwin then "_cliproxyapi" else "cli-proxy-api";
   runtimeDir = if isDarwin then "/private/var/run/cli-proxy-api" else "/run/cli-proxy-api";
+  # Agent Vault rejects IP-based service hosts, so the host must contain a letter.
+  host = "[A-Za-z0-9.-]*[A-Za-z][A-Za-z0-9.-]*(:[0-9]+)?";
   command = pkgs.writeShellScriptBin "cli-proxy-api" ''
     set -euo pipefail
     umask 077
@@ -107,20 +109,33 @@ let
 in
 {
   options.services.cli-proxy-api = {
-    enable = lib.mkEnableOption "CLIProxyAPI system service with RAM-only API keys";
+    enable = lib.mkEnableOption "CLIProxyAPI system service with RAM-only API keys on this machine";
+    address = lib.mkOption {
+      type = lib.types.nullOr (lib.types.strMatching "https?://${host}/?");
+      default = null;
+      example = "https://tubby.example.ts.net:8317";
+      description = "Another machine's CLIProxyAPI, used instead of the local service. Must be a hostname such as a Tailscale MagicDNS name, not an IP.";
+    };
     package = lib.mkOption {
       type = lib.types.package;
       default = pkgs.cli-proxy-api;
       description = "CLIProxyAPI package to use.";
     };
+    profile = lib.mkOption {
+      type = lib.types.str;
+      default = "personal";
+      description = "CLIProxyAPI profile: selects ~/.cli-proxy-api/<profile>.yaml and sops/shared/cli-proxy-api-<profile>.yaml.";
+    };
     configFile = lib.mkOption {
       type = lib.types.str;
-      example = "/home/tmx/.cli-proxy-api/personal.yaml";
+      default = "${
+        config.users.users.${config.my.username}.home
+      }/.cli-proxy-api/${config.services.cli-proxy-api.profile}.yaml";
       description = "Mutable YAML configuration of the host's CLIProxyAPI profile, managed outside Nix (for example with Stow).";
     };
     secretsFile = lib.mkOption {
       type = lib.types.path;
-      example = lib.literalExpression ''configLib.secretFile "sops/shared/cli-proxy-api-personal.yaml"'';
+      default = configLib.secretFile "sops/shared/cli-proxy-api-${config.services.cli-proxy-api.profile}.yaml";
       description = "SOPS-encrypted YAML overrides: the host's CLIProxyAPI profile in nix-secrets. Never supply a plaintext file here.";
     };
     sshKeyFile = lib.mkOption {
@@ -145,7 +160,7 @@ in
     };
   };
 
-  config = lib.mkIf cfg.enable (
+  config = lib.mkIf (cfg.enable && cfg.address == null) (
     {
       environment.systemPackages = [ command ];
       system.build.cli-proxy-api = command;

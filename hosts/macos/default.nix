@@ -11,8 +11,8 @@
   ];
   # services.aerospace.enable = false;
 
-  services.cli-proxy-api.secretsFile = configLib.secretFile "sops/shared/cli-proxy-api-work.yaml";
-  services.cli-proxy-api.configFile = "${config.users.users.${config.my.username}.home}/.cli-proxy-api/work.yaml";
+  services.cli-proxy-api.enable = true;
+  services.cli-proxy-api.profile = "work";
   # Publishes to Claude Artifacts; log in once with `artifact -claude-login`.
   agents.artifacts = {
     enable = true;

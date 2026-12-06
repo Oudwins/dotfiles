@@ -1,8 +1,16 @@
 # Edit this configuration file to define what should be installed on
 # your system.  Help is available in the configuration.nix(5) man page
 # and in the NixOS manual (accessible by running ‘nixos-help’).
-{ config, lib, pkgs, ... }@args:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}@args:
 
+let
+  rizos = name: "https://${config.my.services.${name}.subdomain}.r.${config.my.domain}";
+in
 {
   imports = [
     args.inputs.nixos-hardware.nixosModules.lenovo-thinkpad-p14s-amd-gen2
@@ -15,26 +23,26 @@
 
   # Agents use rizos's LLM proxy and artifacts site ("r" is rizos's
   # my.server.location). Executor runs locally so Browse can reach this browser.
-  agents = let
-    rizos = name: "https://${config.my.services.${name}.subdomain}.r.${config.my.domain}";
-  in {
-    llmproxy.address = rizos "llmproxy";
-    artifacts = {
-      enable = true;
-      address = rizos "artifacts";
-    };
+  # services.cli-proxy-api.address = rizos "llmproxy";
+  services.cli-proxy-api.enable = true;
+  agents.artifacts = {
+    enable = true;
+    address = rizos "artifacts";
   };
-  # rizos's proxy profile, for the client key Agent Vault sends it.
-  services.cli-proxy-api.secretsFile = args.configLib.secretFile "sops/shared/cli-proxy-api-personal.yaml";
 
   # virtual keyboard tool
-  programs.ydotool = { enable = true; };
+  programs.ydotool = {
+    enable = true;
+  };
 
   # Bootloader.
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
   # IDK WHAT THIS DOES, FOR WORK PROGRAM TO CONNECT TO COMMAND LINE
-  boot.kernelParams = [ "console=ttyS0,115200" "console=tty1" ];
+  boot.kernelParams = [
+    "console=ttyS0,115200"
+    "console=tty1"
+  ];
 
   networking.hostName = "nixos"; # Define your hostname.
   time.timeZone = "Europe/Madrid";

@@ -11,7 +11,7 @@ fixes until reviews return. If the user wants to discard the implementation
 and explore new ideas, skip fixes to code being replaced. Bring the following models to help with the user's request, usually for review or feedback:
 
 - opus 5.5 (high) 
-- gpt 6.1 sol (high)
+- gpt 6.2 sol (high)
 - GLM-5.3 (high)
 - gemini-4-neon (high)
 
