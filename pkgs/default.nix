@@ -17,6 +17,7 @@ pkgs: rec {
   t3code = pkgs.callPackage ./t3code/package.nix { };
   mcp-task-proxy = pkgs.callPackage ./mcp-task-proxy/package.nix { };
   hermes-mcp-tasks = pkgs.callPackage ./hermes-mcp-tasks/package.nix { };
+  hermes-plugin-honcho = pkgs.callPackage ./hermes-plugin-honcho/package.nix { };
   whatsapp-mcp = pkgs.callPackage ./whatsapp-mcp/package.nix { };
 
   # Servers
