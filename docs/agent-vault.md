@@ -92,8 +92,9 @@ override MCP URLs. Executor's fixed loopback URL bypasses that network proxy;
 the router itself sends the upstream request through Agent Vault. No global
 network-proxy setting is needed. Go programs on macOS ignore `SSL_CERT_FILE` and
 trust only the keychain, so on macOS activation trusts the CA (for TLS only) in the
-login keychain, asking for the login password once per new CA; if Agent Vault has
-not created its CA yet, switch again once it has started. Restart existing agent
+login keychain, asking for the login password once per new CA, and removes CAs a
+reset replaced; if Agent Vault has not created its CA yet, switch again once it has
+started. Restart existing agent
 sessions and applications that launch them after changing the launchers.
 
 Agent Vault injects credentials only for the configured service hosts and paths;
