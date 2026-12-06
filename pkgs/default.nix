@@ -22,6 +22,7 @@ pkgs: rec {
   # Servers
   manager-server = pkgs.callPackage ./managerio { };
   wifi-control = pkgs.callPackage ./wifi-control { };
+  exit-node-control = pkgs.callPackage ./exit-node-control/package.nix { };
 
   sv = pkgs.writeShellApplication {
     name = "sv";

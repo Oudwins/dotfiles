@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f1e9">
+  <title>Nifilheim · Exit node</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <a class="wordmark" href="/" aria-label="Nifilheim exit node home">nifilheim<span> / network</span></a>
+      <span class="edition">EXIT NODE CONTROL</span>
+    </header>
+    <div class="page-heading">
+      <h1>Search from where you are<span class="period">.</span></h1>
+      <p class="intro">Hermes's searches, browsing and shell leave through the node you pick.</p>
+    </div>
+    <section class="control" id="current" data-state="unknown">
+      <div class="section-heading">
+        <h2 class="eyebrow"><span class="status-dot" aria-hidden="true"></span>Exit node</h2>
+        <button class="refresh" id="refresh" type="button">Refresh <span aria-hidden="true">↻</span></button>
+      </div>
+      <h3 class="status-title" id="status" aria-live="polite">Checking.</h3>
+      <dl class="radios" id="nodes" aria-label="Exit nodes"></dl>
+      <div class="actions">
+        <button id="direct" class="action secondary" type="button" disabled><span aria-hidden="true">↘</span> Go direct</button>
+      </div>
+      <p class="feedback" id="feedback" role="status" aria-live="polite">Reading exit nodes…</p>
+    </section>
+    <footer><span>Offline nodes fall back to direct.</span><span>Everything else on this server stays direct.</span></footer>
+  </main>
+</body>
+</html>
