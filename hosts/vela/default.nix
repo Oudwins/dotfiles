@@ -62,6 +62,7 @@
   sops.templates."hermes-executor.env".content =
     "EXECUTOR_MCP_TOKEN=${config.sops.placeholder."executor/token"}\n";
   services.hermes-agent = {
+    honcho.enable = true;
     environmentFiles = [ config.sops.templates."hermes-executor.env".path ];
     container.extraOptions = [ "--env-file=${config.sops.templates."hermes-executor.env".path}" ];
     # Search goes to SearXNG and pages are read through Firecrawl.

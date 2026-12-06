@@ -66,7 +66,7 @@ let
   executorHost =
     "${config.my.services.executor.subdomain}.${config.my.server.location}.${config.my.domain}";
 in {
-  imports = [ ./matrix.nix ../mcp-task-proxy ];
+  imports = [ ./matrix.nix ./honcho.nix ../mcp-task-proxy ];
   sops.secrets."hermes-env" = { format = "yaml"; };
   users.groups.hermes = { };
   users.users.hermes = {
