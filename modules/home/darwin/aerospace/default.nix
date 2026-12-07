@@ -57,6 +57,12 @@ in
       default-root-container-layout = "tiles";
       default-root-container-orientation = "auto";
       on-focused-monitor-changed = [ "move-mouse monitor-lazy-center" ];
+      # Workaround for nikitabobko/AeroSpace#1615: layout can lag after a window
+      # closes until the next refresh. Closing focuses another window, and any
+      # CLI call forces a refresh. Drop once #1615 is fixed.
+      on-focus-changed = [
+        "exec-and-forget ${lib.getExe config.programs.aerospace.package} list-windows --all"
+      ];
       automatically-unhide-macos-hidden-apps = false;
       key-mapping = {
         preset = "qwerty";

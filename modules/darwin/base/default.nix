@@ -43,6 +43,9 @@
       AppleICUForce24HourTime = true;
       AppleInterfaceStyle = "Dark";
     };
+    # Turns off "Displays have separate Spaces"; AeroSpace's guide recommends it
+    # for stability and performance. Takes effect after logging out.
+    spaces.spans-displays = true;
     loginwindow.LoginwindowText = "tmx";
     loginwindow.GuestEnabled = false;
     screencapture.location = "~/Pictures/screenshots";
