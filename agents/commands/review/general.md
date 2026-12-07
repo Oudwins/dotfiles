@@ -19,7 +19,6 @@
 - **Imperative simple code** unless the language is declarative we should always write declarative code that is simple and easy to read with minimal abstractions and high code colocation.
 - **Extra code needs a concrete use case.** You question speculative features, redundant validation, and caches with little practical benefit.
 - **booleans are almost always a bad idea** if a value could take more than 2 values possible in the future its better to use a union of strings
-- **Prefer duplication over the wrong abstraction.** Ask whether a shared helper that gains a parameter or flag to serve one more caller should be inlined back into its callers.
 - **Push ifs up and fors down.** Ask whether a condition inside a function belongs in its caller, and whether a function called in a loop should take the whole batch instead.
 - **Name complex conditions.** Suggest splitting a long boolean expression into well-named variables.
 - **Log one wide structured event per request.** Suggest one structured event per request or job, carrying a request ID and the context gathered along the way, instead of scattered string logs.

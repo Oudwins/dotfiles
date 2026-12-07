@@ -424,8 +424,11 @@ function renderGraph(data) {
 
 const kindLabels = {
   "try-catch": "try / catch",
+  "defensive-code": "Defensive code",
   "loose-types": "Loose types",
-  "tiny-functions": "Tiny functions",
+  "indirection": "Needless indirection",
+  comments: "Comments",
+  verbose: "Verbose code",
   "data-mapping": "Data mapping",
   "client-fetching": "Client-side data fetching",
   "async-waterfall": "Async waterfalls",

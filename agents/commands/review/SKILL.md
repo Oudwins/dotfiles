@@ -12,6 +12,13 @@ review the current working tree diff.
 Read the relevant companion guidance relative to this skill directory:
 
 - [General](general.md) for all code.
+- [Architecture](architecture.md) for all code.
+- [Correctness](correctness.md) for all code.
+- [Performance](performance.md) for code that queries, fetches, sends or renders data.
+- [Security](security.md) for code that handles auth, input, secrets or sensitive data, or changes dependencies or infrastructure.
+- [API](api.md) for HTTP endpoints and other API contracts.
+- [Frontend](frontend.md) for frontend code.
+- [UX](ux.md) for user-facing UI.
 - [TypeScript](typescript-generic.md) for TypeScript code.
 - [React](react.md) for React components and hooks.
 - [Inngest](inngest.md) for Inngest workflows and event handling.

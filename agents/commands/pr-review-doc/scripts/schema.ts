@@ -275,7 +275,7 @@ export const tabs = [
     title: "Code smells",
     required: true,
     schema: findings(
-      z.enum(["try-catch", "loose-types", "tiny-functions", "data-mapping", "client-fetching", "async-waterfall", "other"]),
+      z.enum(["try-catch", "defensive-code", "loose-types", "indirection", "comments", "verbose", "data-mapping", "client-fetching", "async-waterfall", "other"]),
     ),
   },
   { id: "performance", title: "Performance", required: false, schema: findings(text.optional()) },
