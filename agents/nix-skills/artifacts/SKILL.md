@@ -41,8 +41,8 @@ Diagnostics go to stderr.
 
 - Make pages self-contained: inline CSS and JS or keep assets in the same
   directory, and link them with relative paths.
-- Artifacts are visible to everyone who can reach them: anyone with the URL
-  on s3, the user's whole organization on claude. Don't publish secrets,
+- Anyone with the URL can open an S3 artifact. For Claude artifacts, use the
+  artifact's Share menu to manage who can open it. Don't publish secrets,
   credentials or private data the user hasn't asked to share.
 - There is no delete command. Republish with `-id` to replace files.
 - `-id` only takes an ID or URL you were given, never one you make up;
@@ -85,10 +85,6 @@ minimalist, function first.
   file types (HTML, CSS, JS, JSON, text, images, fonts, audio, video, PDF,
   WASM), at most 255 files and 15 MB per publish; the CLI names the file
   that breaks a limit.
-- Every publish is shared with the user's organization, with comment
-  access. If sharing fails, the artifact still exists: the URL is printed
-  and the command fails. Retry with the `publish -id <url> <path>` command
-  it prints, which doesn't create a second artifact.
 - `Could not upload. Please log in to Claude using: artifact -claude-login`
   means the user must log in. Tell them to run `artifact -claude-login`
   themselves; it opens a browser. Never run it for them, and never read or

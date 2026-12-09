@@ -76,20 +76,6 @@ func TestNewID(t *testing.T) {
 	}
 }
 
-// captureStderr runs f and returns what it printed to stderr.
-func captureStderr(t *testing.T, f func()) string {
-	t.Helper()
-	read, write, _ := os.Pipe()
-	saved := os.Stderr
-	os.Stderr = write
-	f()
-	os.Stderr = saved
-	write.Close()
-	out, _ := io.ReadAll(read)
-	return string(out)
-}
-
-// captureStdout runs f and returns what it printed to stdout.
 func captureStdout(t *testing.T, f func() error) (string, error) {
 	t.Helper()
 	read, write, _ := os.Pipe()
@@ -120,8 +106,6 @@ type fakeClaude struct {
 	mu       sync.Mutex
 	requests []string
 	deploys  []map[string]any
-	perm     map[string]any
-	patches  []map[string]any
 	refresh  int
 	// accepted is the access token the API takes; others answer 401.
 	accepted string
@@ -135,7 +119,6 @@ const fakeSlug = "0b5c9d3e-1a2b-4c3d-8e9f-0123456789ab"
 
 func newFakeClaude(t *testing.T) *fakeClaude {
 	f := &fakeClaude{t: t, accepted: "access-1", version: "v1",
-		perm:  map[string]any{"read": map[string]any{"mode": "owner"}, "version": "p1", "assignableReadModes": []string{"owner", "users", "org"}},
 		files: map[string]string{"index.html": "<h1>hi</h1>", "sub/a.css": "body{}"}}
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.server.Close)
@@ -196,15 +179,6 @@ func (f *fakeClaude) serve(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/api/frame/deploy/direct":
 		f.deploys = append(f.deploys, body)
 		reply(map[string]any{"slug": fakeSlug, "version": "v2"})
-	case r.URL.Path == "/api/frame/perm/"+fakeSlug && r.Method == http.MethodGet:
-		reply(f.perm)
-	case r.URL.Path == "/api/frame/perm/"+fakeSlug && r.Method == http.MethodPatch:
-		if r.Header.Get("If-Match") != f.perm["version"] {
-			http.Error(w, "stale", http.StatusPreconditionFailed)
-			return
-		}
-		f.patches = append(f.patches, body)
-		f.perm = map[string]any{"read": body["read"], "version": "p2"}
 	case r.URL.Path == "/api/frame/"+fakeSlug:
 		var files []any
 		for path, content := range f.files {
@@ -303,7 +277,7 @@ func TestClaudeNetworkErrorIsReported(t *testing.T) {
 	}
 }
 
-func TestClaudePublishSharesWithOrg(t *testing.T) {
+func TestClaudePublishAndUpdate(t *testing.T) {
 	f := newFakeClaude(t)
 	f.login(time.Now().Add(time.Hour).UnixMilli())
 	root := t.TempDir()
@@ -326,37 +300,13 @@ func TestClaudePublishSharesWithOrg(t *testing.T) {
 	if deploy["title"] != "My Report" || deploy["mode"] != "replace" || deploy["slug"] != nil {
 		t.Fatalf("deploy body: %v", deploy)
 	}
-	if len(f.patches) != 1 || f.patches[0]["read"].(map[string]any)["mode"] != "org" {
-		t.Fatalf("share: %v", f.patches)
-	}
-
-	// -id updates in place on top of the live version; already shared, so no PATCH.
+	// -id updates in place on top of the live version.
 	out, err = captureStdout(t, func() error { return publish([]string{"-id", "https://claude.ai/code/artifact/" + fakeSlug, root}) })
 	if err != nil || !strings.Contains(out, fakeSlug) {
 		t.Fatalf("publish -id: %q, %v", out, err)
 	}
-	if deploy := f.deploys[1]; deploy["slug"] != fakeSlug || deploy["baseVersion"] != "v1" || len(f.patches) != 1 {
-		t.Fatalf("update: %v, %d patches", deploy, len(f.patches))
-	}
-}
-
-func TestClaudePublishShareFailure(t *testing.T) {
-	f := newFakeClaude(t)
-	f.login(time.Now().Add(time.Hour).UnixMilli())
-	root := filepath.Join(t.TempDir(), "report-$USER")
-	writeFiles(t, root, map[string]string{"index.html": "x"})
-	for _, perm := range []map[string]any{
-		{"read": map[string]any{"mode": "owner"}, "version": "p1", "assignableReadModes": []string{"owner", "users"}},
-		{"read": map[string]any{"mode": "org"}, "orgReadLevel": "view", "version": "p1"},
-	} {
-		f.perm = perm
-		var out string
-		var err error
-		stderr := captureStderr(t, func() { out, err = captureStdout(t, func() error { return publish([]string{root}) }) })
-		link := "https://claude.ai/code/artifact/" + fakeSlug
-		if err == nil || out != link+"\n" || !strings.Contains(stderr, "isn't shared") || !strings.Contains(stderr, "publish -id "+link+" '"+root+"'") {
-			t.Fatalf("share failure for %v: %q, %q, %v", perm, out, stderr, err)
-		}
+	if deploy := f.deploys[1]; deploy["slug"] != fakeSlug || deploy["baseVersion"] != "v1" {
+		t.Fatalf("update: %v", deploy)
 	}
 }
 
