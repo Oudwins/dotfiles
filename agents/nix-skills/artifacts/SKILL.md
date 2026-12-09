@@ -1,6 +1,6 @@
 ---
 name: artifacts
-description: use when you need to CRUD artifacts which are durable outputs you produce generally in the form of static assets (html, css, js....). Including claude artifacts.
+description: use when the user gives you a claude artifact link or mentions the word "artifact"
 ---
 
 # Publish artifact
