@@ -1,6 +1,6 @@
 ---
-name: publish-artifact
-description: use when you need to CRUD artifacts which are durable outputs you produce generally in the form of static assets (html, css, js....)
+name: artifacts
+description: use when you need to CRUD artifacts which are durable outputs you produce generally in the form of static assets (html, css, js....). Including claude artifacts.
 ---
 
 # Publish artifact
