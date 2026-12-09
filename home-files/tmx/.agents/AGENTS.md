@@ -6,6 +6,7 @@
 - Do not add yourself as co-author
 - When you try to use a system package/tool that is not available. Please use nix to temporarily install and use it using `nix-shell -p` or `nix shell nixpkgs#pkg`
 - After ending every turn suggest up to 3 possible different next steps
+- When asked to use a model that you do not have access to just ignore that model no all models are available in all environments
 </absolute-rules>
 
 <local-agent-vault>
