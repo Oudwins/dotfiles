@@ -48,8 +48,7 @@ const usage = `Usage:
       Upload a file or a directory (recursively, skipping hidden files, keeping
       relative paths) and print its URL. -id updates an existing artifact in
       place and keeps its URL. On claude, a directory needs a top-level
-      index.html, and the artifact is shared with your organization, with
-      comment access.
+      index.html. Manage access in the artifact’s Share menu.
   artifact pull ID-OR-URL DEST
       Download an artifact's files into DEST, which must be new or empty.
   artifact list [-json]

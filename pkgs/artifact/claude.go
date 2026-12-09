@@ -6,8 +6,6 @@
 //     src/claude_artifact_cli/{api,commands}.py at ca2ad5fb44ac004bdcb38111e13f36dbccb285e5
 //   - OAuth login and refresh: github.com/kamilio/claude-artifacts
 //     src/auth.js at a8052979d58b9e99c0ea852036365df54c095fcf
-//   - Org sharing and comment access: the Claude Code 2.1.323 bundle, where an
-//     org-shared artifact's members can comment unless orgReadLevel is "view".
 //
 // Everything Claude-specific stays in this file.
 package main
@@ -360,7 +358,7 @@ func claudeHeaders(header http.Header) {
 
 // claudeRequest sends one API call and decodes the JSON answer into out.
 // A 401 refreshes the token once; a second one means logging in again.
-func claudeRequest(method, apiPath string, body any, out any, extra http.Header) error {
+func claudeRequest(method, apiPath string, body any, out any) error {
 	var payload []byte
 	if body != nil {
 		var err error
@@ -382,9 +380,6 @@ func claudeRequest(method, apiPath string, body any, out any, extra http.Header)
 		request.Header.Set("Authorization", "Bearer "+token)
 		if body != nil {
 			request.Header.Set("Content-Type", "application/json")
-		}
-		for name, values := range extra {
-			request.Header[name] = values
 		}
 		client := &http.Client{Timeout: 2 * time.Minute}
 		response, err := client.Do(request)
@@ -571,12 +566,9 @@ type claudeBoot struct {
 
 func claudeBootRead(slug string) (*claudeBoot, error) {
 	var boot claudeBoot
-	return &boot, claudeRequest(http.MethodGet, "/api/frame/"+url.PathEscape(slug)+"?via=model_read", nil, &boot, nil)
+	return &boot, claudeRequest(http.MethodGet, "/api/frame/"+url.PathEscape(slug)+"?via=model_read", nil, &boot)
 }
 
-// claudePublish uploads, then shares with the org with comment access. They
-// are separate steps: if sharing fails the artifact exists, and publishing
-// again with -id retries without creating another.
 func claudePublish(id, root string) error {
 	manifest, title, err := claudeManifest(root)
 	if err != nil {
@@ -608,76 +600,15 @@ func claudePublish(id, root string) error {
 		Slug    string `json:"slug"`
 		Version string `json:"version"`
 	}
-	if err := claudeRequest(http.MethodPost, "/api/frame/deploy/direct?attempt_id="+attemptID, body, &result, nil); err != nil {
+	if err := claudeRequest(http.MethodPost, "/api/frame/deploy/direct?attempt_id="+attemptID, body, &result); err != nil {
 		return fmt.Errorf("publish: %w", err)
 	}
 	if result.Slug == "" {
 		return errors.New("publish: claude.ai answered without the artifact's ID")
 	}
-	link := claudeArtifactURL + result.Slug
-	// Printed either way: if sharing fails, the artifact still exists.
-	fmt.Println(link)
-	if err := claudeShareOrg(result.Slug); err != nil {
-		fmt.Fprintf(os.Stderr, "artifact: the artifact exists at %s but isn't shared with your organization.\n"+
-			"artifact: retry without creating another: artifact publish -id %s '%s'\n", link, link, strings.ReplaceAll(root, "'", `'\''`))
-		return err
-	}
+	fmt.Println(claudeArtifactURL + result.Slug)
 	return nil
 }
-
-type claudePerm struct {
-	Read struct {
-		Mode  string   `json:"mode"`
-		Users []string `json:"users"`
-	} `json:"read"`
-	OrgReadLevel        string   `json:"orgReadLevel"`
-	AssignableReadModes []string `json:"assignableReadModes"`
-	ReadModeFrozen      bool     `json:"readModeFrozen"`
-	Version             string   `json:"version"`
-}
-
-// claudeShareOrg shares with the whole org and checks members can comment:
-// Claude Code treats org access as comment unless orgReadLevel is "view".
-func claudeShareOrg(slug string) error {
-	permPath := "/api/frame/perm/" + url.PathEscape(slug)
-	var perm claudePerm
-	if err := claudeRequest(http.MethodGet, permPath, nil, &perm, nil); err != nil {
-		return err
-	}
-	switch {
-	case perm.Read.Mode == "org":
-	case perm.Read.Mode == "public":
-		return errors.New("it is public (anyone with the link), not shared with the organization; change it in its Share menu")
-	case perm.ReadModeFrozen:
-		return errors.New("its audience can't be changed for this account (readModeFrozen)")
-	case perm.AssignableReadModes != nil && !slices.Contains(perm.AssignableReadModes, "org"):
-		return fmt.Errorf("your plan or organization doesn't allow sharing with the whole organization (allowed: %s)", strings.Join(perm.AssignableReadModes, ", "))
-	case perm.Version == "":
-		return errors.New("claude.ai answered the sharing settings without a version")
-	default:
-		users := perm.Read.Users
-		if users == nil || perm.Read.Mode == "" || perm.Read.Mode == "owner" {
-			users = []string{}
-		}
-		change := map[string]any{"read": map[string]any{"mode": "org", "users": users}}
-		if err := claudeRequest(http.MethodPatch, permPath, change, nil, http.Header{"If-Match": {perm.Version}}); err != nil {
-			return err
-		}
-		perm = claudePerm{}
-		if err := claudeRequest(http.MethodGet, permPath, nil, &perm, nil); err != nil {
-			return fmt.Errorf("checking the share: %w", err)
-		}
-	}
-	if perm.Read.Mode != "org" {
-		return fmt.Errorf("claude.ai reports its audience as %q after sharing, not the organization", perm.Read.Mode)
-	}
-	if perm.OrgReadLevel == "view" {
-		return errors.New("it is shared with the organization view-only, without comment access; turn on commenting in its Share menu on claude.ai")
-	}
-	return nil
-}
-
-// -- pull --------------------------------------------------------------------
 
 func claudePull(id, dest string) error {
 	slug, err := claudeSlug(id)
@@ -753,7 +684,7 @@ func claudeList() ([]listedArtifact, error) {
 				} `json:"artifacts"`
 				NextPageToken string `json:"next_page_token"`
 			}
-			if err := claudeRequest(http.MethodGet, "/api/frame/artifacts?"+query.Encode(), nil, &page, nil); err != nil {
+			if err := claudeRequest(http.MethodGet, "/api/frame/artifacts?"+query.Encode(), nil, &page); err != nil {
 				return nil, err
 			}
 			for _, row := range page.Artifacts {
@@ -821,7 +752,7 @@ type thread struct {
 
 func claudeThreads(slug string) ([]thread, error) {
 	var data claudeComments
-	if err := claudeRequest(http.MethodGet, "/api/frame/comments/"+url.PathEscape(slug)+"?names=1", nil, &data, nil); err != nil {
+	if err := claudeRequest(http.MethodGet, "/api/frame/comments/"+url.PathEscape(slug)+"?names=1", nil, &data); err != nil {
 		return nil, err
 	}
 	threads := []thread{}
