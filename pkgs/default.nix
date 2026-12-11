@@ -6,6 +6,7 @@ pkgs: rec {
   beads = pkgs.callPackage ./beads/package.nix { };
   bitwarden-mcp-server = pkgs.callPackage ./bitwarden-mcp-server/package.nix { };
   btca = pkgs.callPackage ./btca/package.nix { };
+  caldav-mcp = pkgs.callPackage ./caldav-mcp/package.nix { };
   cli-proxy-api = pkgs.callPackage ./cli-proxy-api/package.nix { };
   executor = pkgs.callPackage ./executor/package.nix { };
   jsonc2json = pkgs.callPackage ./jsonc2json/package.nix { };
