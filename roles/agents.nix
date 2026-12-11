@@ -19,6 +19,7 @@
 let
   cfg = config.agents;
   user = config.my.username;
+  n8nHost = config.my.domains.n8n or null;
   # The profile of the proxy this host's agents use, local or remote.
   proxySecretsFile = config.services.cli-proxy-api.secretsFile;
   ownerEmail = "${user}@${config.my.domain}";
@@ -233,6 +234,14 @@ in
               name = "Posthog MCP";
               description = "Posthog MCP";
               endpoint = "https://mcp.posthog.com/mcp";
+              authentication = "oauth2";
+            };
+          }
+          // lib.optionalAttrs (n8nHost != null) {
+            n8n_mcp = {
+              name = "n8n MCP";
+              endpoint = "https://${n8nHost}/mcp-server/http";
+              remoteTransport = "streamable-http";
               authentication = "oauth2";
             };
           }

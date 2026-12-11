@@ -1,0 +1,66 @@
+{
+  "inbox": {
+    "repos": [
+      "elevenlabs/*",
+      "thetmx/t3code",
+      "oudwins/graphvim"
+    ],
+    "sections": [
+      {
+        "id": "attention",
+        "name": "Needs your attention",
+        "description": "Your PRs that nobody has been asked to review, or where a reviewer has commented, approved or requested changes and has not been asked again.",
+        "author": [
+          "me"
+        ],
+        "reviewers": [
+          "none",
+          "approved",
+          "changes_requested",
+          "commented"
+        ]
+      },
+      {
+        "id": "review",
+        "name": "To review",
+        "description": "PRs where you are asked to review that still need an approval.",
+        "author": [
+          "others"
+        ],
+        "myReview": [
+          "requested"
+        ],
+        "approval": [
+          "required",
+          "changes_requested"
+        ]
+      },
+      {
+        "id": "optional",
+        "name": "Optional review",
+        "description": "PRs where you are asked to review that someone has already approved.",
+        "author": [
+          "others"
+        ],
+        "myReview": [
+          "requested"
+        ],
+        "approval": [
+          "approved"
+        ]
+      },
+      {
+        "id": "waiting",
+        "name": "Waiting on author",
+        "description": "PRs where you commented or requested changes and the author has not asked you again.",
+        "author": [
+          "others"
+        ],
+        "myReview": [
+          "changes_requested",
+          "commented"
+        ]
+      }
+    ]
+  }
+}

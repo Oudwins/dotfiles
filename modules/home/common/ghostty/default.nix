@@ -63,10 +63,5 @@
     keybind = cmd+l=esc:l
     # sessionizer
     keybind = cmd+k=esc:k
-    # droner
-    keybind = cmd+p=esc:p
-    # adjacent droner session
-    keybind = cmd+[=esc:[
-    keybind = cmd+]=esc:]
   '';
 }

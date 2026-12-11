@@ -17,7 +17,7 @@ in
   options.my = {
     domain = required;
     email = required;
-    # Private domains a host serves (websites, mail), by a neutral key, e.g.
+    # Private domains a host serves or connects to, by a neutral key, e.g.
     # "postmaster@${config.my.domains.main}". Values come from soft secrets.
     domains = mkOption {
       type = types.attrsOf types.str;
