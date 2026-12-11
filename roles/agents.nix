@@ -291,6 +291,9 @@ in
         programs.npm-global.packages = {
           "@anthropic-ai/claude-code" = { };
           "@openai/codex" = { };
+          # ACP adapters for graphvim's agent chat (claude-agent-acp, codex-acp).
+          "@agentclientprotocol/claude-agent-acp" = { };
+          "@agentclientprotocol/codex-acp" = { };
           "@opencode/browse" = { };
           "opencode-ai" = { };
           "@earendil-works/pi-coding-agent".flags = [ "--ignore-scripts" ];
