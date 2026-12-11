@@ -1,4 +1,7 @@
 {
+  "files": [
+    { "match": "(^|/)locales/(?!en\\.json$)[^/]+\\.json$" }
+  ],
   "inbox": {
     "repos": [
       "elevenlabs/*",
