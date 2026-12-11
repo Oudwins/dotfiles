@@ -141,7 +141,7 @@ plus a T3 Code server. nginx serves the proxy, Executor and T3 Code at
 interface only. nixos uses the proxy and Executor from here.
 
 Agents here and on nixos publish HTML and other files with `artifact publish`
-(the `publish-artifact` skill). They go to a RustFS bucket and are served at
+(the `artifacts` skill). They go to a RustFS bucket and are served at
 `artifacts.r.<domain>`, also tailnet-only. Each file is deleted 180 days after
 its last upload (`services.artifacts.expireDays`), so republishing an artifact
 keeps it. The CLI holds no credentials: it uploads through Agent Vault's router,

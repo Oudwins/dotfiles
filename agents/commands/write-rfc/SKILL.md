@@ -38,7 +38,7 @@ replaces it.
 
 ## Output
 
-Publish an HTML artifact with the `publish-artifact` skill unless the user
+Publish an HTML artifact with the `artifacts` skill unless the user
 asked for another format. If that skill isn't installed, write Markdown and
 say so.
 

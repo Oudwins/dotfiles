@@ -1,4 +1,4 @@
-# Lets Hermes publish with `artifact publish` (the publish-artifact skill) to
+# Lets Hermes publish with `artifact publish` (the artifacts skill) to
 # this host's artifacts site. Hermes has no Agent Vault, so a loopback-only
 # nginx site stands in for its router: it adds the upload token and forwards to
 # the upload server. Hermes's container shares the host network, so it reaches
@@ -68,6 +68,6 @@ in
     "L+ ${home}/.local/bin/artifact - - - - ${artifact}/bin/artifact"
   ];
 
-  services.hermes-agent.hermesHomeFiles."skills/publish-artifact/SKILL.md" =
-    configLib.relativeToRoot "agents/nix-skills/publish-artifact/SKILL.md";
+  services.hermes-agent.hermesHomeFiles."skills/artifacts/SKILL.md" =
+    configLib.relativeToRoot "agents/nix-skills/artifacts/SKILL.md";
 }

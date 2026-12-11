@@ -185,8 +185,8 @@ in
         # Only hosts with `artifact` get its skill, in the same skills
         # directories updateSymlinks.sh links agents/skills into.
         home.file = lib.mkIf cfg.artifacts.enable (
-          lib.genAttrs [ ".agents/skills/publish-artifact" ".claude/skills/publish-artifact" ] (_: {
-            source = ../agents/nix-skills/publish-artifact;
+          lib.genAttrs [ ".agents/skills/artifacts" ".claude/skills/artifacts" ] (_: {
+            source = ../agents/nix-skills/artifacts;
           })
         );
 

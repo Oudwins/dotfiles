@@ -45,7 +45,7 @@
 
     # Selection color
     selection-background = 7aa2f7
-  '' + lib.optionalString pkgs.stdenv.isDarwin ''
+  '' + lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
     # Mirror alacritty: Option acts as Alt, Command+key sends Meta+key for tmux
     macos-option-as-alt = true
     # tmux window switching. Bind the physical keys: Ghostty's default
