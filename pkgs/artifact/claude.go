@@ -745,6 +745,7 @@ type thread struct {
 	Resolved     bool           `json:"resolved"`
 	ResolvedAt   string         `json:"resolved_at,omitempty"`
 	SentToClaude bool           `json:"sent_to_claude"`
+	Version      int            `json:"version,omitempty"` // s3: the version it was started on
 	AttachedTo   string         `json:"attached_to,omitempty"`
 	Anchor       map[string]any `json:"anchor,omitempty"`
 	Comments     []comment      `json:"comments"`
@@ -761,12 +762,7 @@ func claudeThreads(slug string) ([]thread, error) {
 			ID: raw.ID, Resolved: raw.ResolvedAt != "", ResolvedAt: raw.ResolvedAt,
 			SentToClaude: raw.ClaudeActivatedAt != "", Anchor: raw.Anchor, Comments: []comment{},
 		}
-		for _, key := range []string{"label", "path", "file", "selector", "quote"} {
-			if value, ok := raw.Anchor[key].(string); ok && value != "" {
-				t.AttachedTo = value
-				break
-			}
-		}
+		t.AttachedTo = attachedTo(raw.Anchor)
 		for _, c := range raw.Comments {
 			author := "Claude"
 			if c.Author.Role == "" {
@@ -777,6 +773,16 @@ func claudeThreads(slug string) ([]thread, error) {
 		threads = append(threads, t)
 	}
 	return threads, nil
+}
+
+// attachedTo describes what a thread's anchor points at, in a line.
+func attachedTo(anchor map[string]any) string {
+	for _, key := range []string{"label", "path", "file", "selector", "quote"} {
+		if value, ok := anchor[key].(string); ok && value != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 func firstNonEmpty(values ...string) string {
@@ -805,6 +811,11 @@ func claudeCommentsList(id string, all, asJSON bool) error {
 	if err != nil {
 		return err
 	}
+	return printThreads(threads, all, asJSON)
+}
+
+// printThreads prints comment threads from either backend.
+func printThreads(threads []thread, all, asJSON bool) error {
 	if !all {
 		threads = slices.DeleteFunc(threads, func(t thread) bool { return t.Resolved })
 	}
@@ -820,7 +831,7 @@ func claudeCommentsList(id string, all, asJSON bool) error {
 			state = append(state, "resolved "+t.ResolvedAt)
 		}
 		if t.SentToClaude {
-			state = append(state, "sent to Claude")
+			state = append(state, "sent to agent")
 		}
 		fmt.Println(strings.TrimSpace("thread " + t.ID + "  " + strings.Join(state, ", ")))
 		if t.AttachedTo != "" {
@@ -829,7 +840,7 @@ func claudeCommentsList(id string, all, asJSON bool) error {
 		for _, c := range t.Comments {
 			flag := ""
 			if c.ToClaude {
-				flag = "  [to Claude]"
+				flag = "  [to agent]"
 			}
 			fmt.Printf("  [%s] %s: %s%s\n", c.CreatedAt, c.Author, oneLine(c.Text), flag)
 		}
@@ -883,20 +894,31 @@ func claudeWatch(ctx context.Context, id string, interval time.Duration, count i
 	if err != nil {
 		return err
 	}
-	boot, err := claudeBootRead(slug)
+	poll := func() (string, []thread, error) {
+		boot, err := claudeBootRead(slug)
+		if err != nil || !comments {
+			return boot.Version, nil, err
+		}
+		threads, err := claudeThreads(slug)
+		return boot.Version, threads, err
+	}
+	fatal := func(err error) bool {
+		var apiErr *apiError
+		return errors.Is(err, errLogin) || errors.As(err, &apiErr) && (apiErr.status == 403 || apiErr.status == 404)
+	}
+	return watchLoop(ctx, claudeArtifactURL+slug, poll, fatal, interval, count, asJSON)
+}
+
+// watchLoop prints the version and comment events poll reports after the
+// first poll, for either backend. Errors fatal accepts end it; others are retried.
+func watchLoop(ctx context.Context, name string, poll func() (string, []thread, error), fatal func(error) bool, interval time.Duration, count int, asJSON bool) error {
+	version, threads, err := poll()
 	if err != nil {
 		return err
 	}
-	version := boot.Version
 	seen := map[string]bool{}
-	if comments {
-		threads, err := claudeThreads(slug)
-		if err != nil {
-			return err
-		}
-		commentEvents(threads, seen)
-	}
-	fmt.Fprintf(os.Stderr, "artifact: watching %s%s at version %s, every %s\n", claudeArtifactURL, slug, version, interval)
+	commentEvents(threads, seen)
+	fmt.Fprintf(os.Stderr, "artifact: watching %s at version %s, every %s\n", name, version, interval)
 	emitted := 0
 	for {
 		select {
@@ -904,23 +926,18 @@ func claudeWatch(ctx context.Context, id string, interval time.Duration, count i
 			return nil
 		case <-time.After(interval):
 		}
-		boot, err := claudeBootRead(slug)
-		var threads []thread
-		if err == nil && comments {
-			threads, err = claudeThreads(slug)
-		}
+		current, threads, err := poll()
 		if err != nil {
-			var apiErr *apiError
-			if errors.Is(err, errLogin) || errors.As(err, &apiErr) && (apiErr.status == 403 || apiErr.status == 404) {
+			if fatal(err) {
 				return err
 			}
 			fmt.Fprintln(os.Stderr, "artifact: poll failed, retrying:", err)
 			continue
 		}
 		var events []watchEvent
-		if boot.Version != version {
-			events = append(events, watchEvent{Event: "version", Version: boot.Version, Previous: version})
-			version = boot.Version
+		if current != version {
+			events = append(events, watchEvent{Event: "version", Version: current, Previous: version})
+			version = current
 		}
 		events = append(events, commentEvents(threads, seen)...)
 		for _, event := range events {
@@ -936,7 +953,7 @@ func claudeWatch(ctx context.Context, id string, interval time.Duration, count i
 				default:
 					flag := ""
 					if *event.ToClaude {
-						flag = "  [sent to Claude]"
+						flag = "  [sent to agent]"
 					}
 					fmt.Printf("comment thread %s %s: %s%s\n", event.Thread, event.Author, oneLine(event.Text), flag)
 				}

@@ -1,9 +1,19 @@
-# Files agents publish with `artifact publish` (pkgs/artifact): a RustFS bucket
-# served read-only at artifacts.<location>.<domain>, whose /_upload/ goes to the
-# upload server. Agent Vault's router adds the bearer token it checks, for agents
-# on this or any other machine (roles/agents.nix, agents.artifacts). A
-# directory's URL serves its index.html. GET /_upload/ with the token lists
-# every artifact (`artifact list`); the bucket itself can't be listed anonymously.
+# Files agents publish with `artifact publish` (pkgs/artifact), with versions
+# and comment threads, served by `artifact serve` and a RustFS bucket on two sites:
+#
+#   - artifacts.<location>.<domain>: an artifact's URL, /<id>/<path>, is a
+#     wrapper page with a toolbar to switch versions and comment, around an
+#     iframe of the raw site. /_upload/ is the upload server, behind the bearer
+#     token Agent Vault's router adds for agents on this or any other machine
+#     (roles/agents.nix, agents.artifacts). /_api/ is the toolbar's, behind the
+#     viewer's Tailscale login (tailscale-nginx-auth).
+#   - artifacts-raw.<location>.<domain>: each version's files, read-only from
+#     the bucket at /<id>/@<n>/<path>, with a script added to HTML pages that
+#     anchors comments. It's another origin, so an artifact's own scripts can't
+#     comment, or read comments, as the viewer.
+#
+# A directory's URL serves its index.html. The bucket can't be listed
+# anonymously; `artifact list` asks the upload server.
 #
 # Unlike other modules, this one declares its own sops secrets: every host that
 # runs it uses the same ones, from nix-secrets sops/shared/artifacts.yaml. The
@@ -23,7 +33,10 @@ let
   maxSize = 256 * 1024 * 1024;
   rustfs = config.services.rustfs.settings.RUSTFS_ADDRESS;
   secret = name: config.sops.secrets."artifacts/${name}".path;
-  host = "${config.my.services.artifacts.subdomain}.${config.my.server.location}.${config.my.domain}";
+  site = "${config.my.server.location}.${config.my.domain}";
+  host = "${config.my.services.artifacts.subdomain}.${site}";
+  rawHost = "${config.my.services.artifacts.subdomain}-raw.${site}";
+  upload = "http://127.0.0.1:${toString cfg.port}";
 in
 {
   imports = [
@@ -110,6 +123,9 @@ in
       };
     };
 
+    # Puts the viewer's Tailscale login on /_api/ requests.
+    services.nginx.tailscaleAuth.enable = true;
+
     systemd.services.artifact-upload = {
       description = "Artifact upload server";
       after = [ "rustfs-provision.service" ];
@@ -133,7 +149,17 @@ in
           "%d/token"
           "-max-size"
           (toString maxSize)
+          "-state-dir"
+          "%S/artifacts"
+          "-public-url"
+          cfg.url
+          "-raw-url"
+          "https://${rawHost}"
+          "-expire-days"
+          (toString cfg.expireDays)
         ];
+        # Each artifact's versions and comment threads.
+        StateDirectory = "artifacts";
         LoadCredential = [
           "secret-key:${secret "rustfs-secret-key"}"
           # The bearer token uploads must carry; Agent Vault injects it.
@@ -152,9 +178,8 @@ in
       };
     };
 
-    # Anonymous reads straight from the bucket, which can't be listed.
     services.nginx.virtualHosts.${host} = {
-      useACMEHost = "${config.my.server.location}.${config.my.domain}";
+      useACMEHost = site;
       addSSL = true;
       locations."= /".return = "404";
       # Artifact IDs can't start with "_", so this never shadows one. Bodies
@@ -167,13 +192,66 @@ in
           proxy_request_buffering off;
         '';
       };
+      # The toolbar's API. auth_request asks tailscale-nginx-auth who the
+      # caller is and passes on their login, replacing any the client sent.
+      locations."/_api/" = {
+        proxyPass = "${upload}/_api/";
+        extraConfig = ''
+          auth_request /_auth;
+          auth_request_set $artifacts_login $upstream_http_tailscale_login;
+          proxy_set_header X-Webauth-Login $artifacts_login;
+        '';
+      };
+      locations."= /_auth".extraConfig = ''
+        internal;
+        proxy_pass http://unix:${config.services.tailscaleAuth.socketPath};
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Host $host;
+        proxy_set_header Remote-Addr $remote_addr;
+        proxy_set_header Remote-Port $remote_port;
+        proxy_set_header Original-URI $request_uri;
+        # Refuses nodes shared from other tailnets.
+        proxy_set_header Expected-Tailnet "${config.my.tailnet}";
+      '';
+      # Every artifact URL is the wrapper page.
       locations."/" = {
+        proxyPass = "${upload}/_view/";
+        extraConfig = "limit_except GET { deny all; }";
+      };
+    };
+
+    # Anonymous reads straight from the bucket, which can't be listed.
+    services.nginx.virtualHosts.${rawHost} = {
+      useACMEHost = site;
+      addSSL = true;
+      locations."= /".return = "404";
+      locations."= /_bridge.js".proxyPass = "${upload}/_bridge.js";
+      # What add_after_body appends to HTML pages, wherever their </body> is.
+      locations."= /_bridge.html".extraConfig = ''
+        internal;
+        default_type text/html;
+        return 200 '<script src="/_bridge.js"></script>';
+      '';
+      # A version's files never change.
+      locations."~ ^/[^/]+/@[0-9]+/" = {
         proxyPass = "http://${rustfs}";
         extraConfig = ''
           limit_except GET { deny all; }
           rewrite ^/(.*)/$ /${bucket}/$1/index.html break;
           rewrite ^/(.*)$ /${bucket}/$1 break;
+          # add_after_body needs the body uncompressed and whole.
+          proxy_set_header Accept-Encoding "";
+          proxy_set_header If-None-Match "";
+          proxy_set_header If-Modified-Since "";
+          add_after_body /_bridge.html;
+          add_header Content-Security-Policy "frame-ancestors ${host}" always;
         '';
+      };
+      # /<id>/<path> redirects to the latest version's.
+      locations."/" = {
+        proxyPass = "${upload}/_latest/";
+        extraConfig = "limit_except GET { deny all; }";
       };
     };
   };

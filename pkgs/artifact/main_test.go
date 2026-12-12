@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -455,11 +456,15 @@ func TestClaudeWatch(t *testing.T) {
 	}
 }
 
-func TestS3RefusesClaudeOnlyCommands(t *testing.T) {
-	t.Setenv("ARTIFACT_BACKEND", "s3")
-	for _, err := range []error{comments([]string{"list", "report-1a2b3c4d"}), watch([]string{"report-1a2b3c4d"})} {
+func TestClaudeRefusesS3OnlyCommands(t *testing.T) {
+	t.Setenv("ARTIFACT_BACKEND", "claude")
+	for _, err := range []error{
+		comments([]string{"reply", fakeSlug, "t1", "-m", "x"}),
+		comments([]string{"resolve", fakeSlug, "t1"}),
+		pull([]string{"-version", "2", fakeSlug, t.TempDir()}),
+	} {
 		if err == nil || !strings.Contains(err.Error(), "not supported") {
-			t.Errorf("s3: %v", err)
+			t.Errorf("claude: %v", err)
 		}
 	}
 	t.Setenv("ARTIFACT_BACKEND", "ftp")
@@ -487,57 +492,120 @@ func TestS3ID(t *testing.T) {
 	}
 }
 
-// The upload server lists the bucket with its key, behind the bearer token,
-// and the CLI lists and pulls through it.
-func TestS3ListAndPull(t *testing.T) {
-	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 Credential=key/") || r.URL.Path != "/artifacts" {
+// fakeS3 keeps objects in memory and answers the path-style requests the
+// upload server signs: PUT and GET of an object, and ListObjectsV2.
+func fakeS3(t *testing.T) *httptest.Server {
+	var mu sync.Mutex
+	objects := map[string]string{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 Credential=key/") {
 			http.Error(w, "denied", http.StatusForbidden)
 			return
 		}
-		if r.URL.Query().Get("continuation-token") == "" {
-			io.WriteString(w, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>a b+c</NextContinuationToken>
-				<Contents><Key>site-1a2b3c4d/index.html</Key><Size>5</Size><LastModified>2026-11-01T00:00:00.000Z</LastModified></Contents>
-				<Contents><Key>x.txt</Key><Size>1</Size><LastModified>2026-11-09T00:00:00.000Z</LastModified></Contents></ListBucketResult>`)
-			return
+		mu.Lock()
+		defer mu.Unlock()
+		key, ok := strings.CutPrefix(r.URL.Path, "/artifacts/")
+		switch {
+		case r.Method == http.MethodPut && ok:
+			data, _ := io.ReadAll(r.Body)
+			objects[key] = string(data)
+		case r.Method == http.MethodGet && ok:
+			data, found := objects[key]
+			if !found {
+				http.NotFound(w, r)
+				return
+			}
+			io.WriteString(w, data)
+		case r.Method == http.MethodGet && r.URL.Path == "/artifacts":
+			io.WriteString(w, "<ListBucketResult><IsTruncated>false</IsTruncated>")
+			for _, key := range slices.Sorted(maps.Keys(objects)) {
+				if strings.HasPrefix(key, r.URL.Query().Get("prefix")) {
+					fmt.Fprintf(w, "<Contents><Key>%s</Key><Size>%d</Size><LastModified>2026-11-01T00:00:00.000Z</LastModified></Contents>", key, len(objects[key]))
+				}
+			}
+			io.WriteString(w, "</ListBucketResult>")
+		default:
+			http.Error(w, "unexpected "+r.Method+" "+r.URL.String(), http.StatusBadRequest)
 		}
-		if r.URL.RawQuery != "continuation-token=a%20b%2Bc&list-type=2" {
-			http.Error(w, "query "+r.URL.RawQuery, http.StatusBadRequest)
-			return
-		}
-		io.WriteString(w, `<ListBucketResult><IsTruncated>false</IsTruncated>
-			<Contents><Key>site-1a2b3c4d/sub/a b.css</Key><Size>6</Size><LastModified>2026-11-02T00:00:00.000Z</LastModified></Contents>
-			<Contents><Key>notes-0000aaaa/notes.html</Key><Size>3</Size><LastModified>2026-11-03T00:00:00.000Z</LastModified></Contents></ListBucketResult>`)
 	}))
-	defer storage.Close()
-	endpoint, _ := url.Parse(storage.URL)
-	upload := httptest.NewServer(&server{endpoint: endpoint, bucket: "artifacts", region: "us-east-1", accessKey: "key", secretKey: "secret", token: "tok", client: http.DefaultClient})
-	defer upload.Close()
+	t.Cleanup(server.Close)
+	return server
+}
 
-	response, _ := http.Get(upload.URL + "/")
-	if response.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("listing without the token: %s", response.Status)
-	}
-	// Stands in for Agent Vault's router, adding the token.
+// s3Site runs the upload server against fakeS3 behind a stand-in for Agent
+// Vault's router, which adds the token, and points the CLI at them.
+func s3Site(t *testing.T) *httptest.Server {
+	endpoint, _ := url.Parse(fakeS3(t).URL)
+	upload := httptest.NewServer(&server{endpoint: endpoint, bucket: "artifacts", region: "us-east-1", accessKey: "key", secretKey: "secret",
+		token: "tok", maxSize: 1 << 20, client: http.DefaultClient, stateDir: t.TempDir(),
+		appHost: "artifacts.r.test", rawHost: "artifacts-raw.r.test", expire: 180 * 24 * time.Hour})
+	t.Cleanup(upload.Close)
 	router := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		request, _ := http.NewRequest(r.Method, upload.URL+r.URL.Path, r.Body)
+		request, _ := http.NewRequest(r.Method, upload.URL+r.URL.EscapedPath(), r.Body)
+		request.ContentLength = r.ContentLength
+		request.Header = r.Header.Clone()
 		request.Header.Set("Authorization", "Bearer tok")
 		response, err := http.DefaultClient.Do(request)
 		if err != nil {
-			t.Fatal(err)
+			t.Error(err)
+			return
 		}
 		defer response.Body.Close()
 		w.WriteHeader(response.StatusCode)
 		io.Copy(w, response.Body)
 	}))
-	defer router.Close()
-	public := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, "content of "+r.URL.Path)
-	}))
-	defer public.Close()
+	t.Cleanup(router.Close)
 	t.Setenv("ARTIFACT_BACKEND", "s3")
 	t.Setenv("ARTIFACT_UPLOAD_URL", router.URL)
-	t.Setenv("ARTIFACT_PUBLIC_URL", public.URL)
+	t.Setenv("ARTIFACT_PUBLIC_URL", "https://artifacts.r.test")
+	return upload
+}
+
+func publishS3(t *testing.T, args ...string) string {
+	t.Helper()
+	out, err := captureStdout(t, func() error { return publish(args) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(out)
+}
+
+func TestS3Versions(t *testing.T) {
+	upload := s3Site(t)
+	if response, _ := http.Get(upload.URL + "/"); response.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("listing without the token: %s", response.Status)
+	}
+
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{"index.html": "one", "old.css": "x", "sub/a b.css": "body{}"})
+	link := publishS3(t, root)
+	id, _ := s3ID(link)
+	if link != "https://artifacts.r.test/"+id+"/" {
+		t.Fatalf("publish printed %q", link)
+	}
+	os.Remove(filepath.Join(root, "old.css"))
+	writeFiles(t, root, map[string]string{"index.html": "two"})
+	if again := publishS3(t, "-id", link, root); again != link {
+		t.Fatalf("republish printed %q", again)
+	}
+
+	// A version only replaces the one it was based on.
+	var reserved struct{ Version int }
+	if err := s3Call(http.MethodPost, "/"+id+"/versions", map[string]int{"base": 1}, &reserved); err == nil || !strings.Contains(err.Error(), "at version 2, not 1") {
+		t.Fatalf("stale base: %v", err)
+	}
+	if err := s3Call(http.MethodPost, "/"+id+"/versions", map[string]int{"base": 0}, &reserved); err == nil {
+		t.Fatal("base 0 reserved a version of an existing artifact")
+	}
+	s3Call(http.MethodPost, "/"+id+"/versions", map[string]int{"base": 2}, &reserved)
+	s3Call(http.MethodPost, "/"+id+"/versions", map[string]int{"base": 2}, nil)
+	request, _ := http.NewRequest(http.MethodPut, os.Getenv("ARTIFACT_UPLOAD_URL")+"/"+id+"/@1/index.html", strings.NewReader("x"))
+	if response, _ := http.DefaultClient.Do(request); response.StatusCode != http.StatusConflict {
+		t.Fatalf("upload into a committed version: %s", response.Status)
+	}
+	if err := s3Call(http.MethodPost, fmt.Sprintf("/%s/versions/%d/commit", id, reserved.Version), nil, nil); err == nil || !strings.Contains(err.Error(), "no files") {
+		t.Fatalf("committing an empty version: %v", err)
+	}
 
 	out, err := captureStdout(t, func() error { return list([]string{"-json"}) })
 	if err != nil {
@@ -545,17 +613,168 @@ func TestS3ListAndPull(t *testing.T) {
 	}
 	var rows []listedArtifact
 	json.Unmarshal([]byte(out), &rows)
-	if len(rows) != 2 || rows[0].ID != "notes-0000aaaa" || rows[1].ID != "site-1a2b3c4d" || len(rows[1].Files) != 2 ||
-		rows[1].Updated != "2026-11-02T00:00:00.000Z" || rows[1].URL != public.URL+"/site-1a2b3c4d/" {
+	if len(rows) != 1 || rows[0].ID != id || rows[0].Version != 2 || len(rows[0].Files) != 2 || rows[0].URL != link {
 		t.Fatalf("list: %s", out)
 	}
 
-	dest := filepath.Join(t.TempDir(), "site")
-	if _, err := captureStdout(t, func() error { return pull([]string{public.URL + "/site-1a2b3c4d/", dest}) }); err != nil {
+	latest := filepath.Join(t.TempDir(), "latest")
+	first := filepath.Join(t.TempDir(), "first")
+	if _, err := captureStdout(t, func() error { return pull([]string{link, latest}) }); err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(filepath.Join(dest, "sub", "a b.css")); string(data) != "content of /site-1a2b3c4d/sub/a b.css" {
-		t.Fatalf("pulled: %q", data)
+	if _, err := captureStdout(t, func() error { return pull([]string{"-version", "1", id, first}) }); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{
+		filepath.Join(latest, "index.html"): "two", filepath.Join(latest, "sub", "a b.css"): "body{}",
+		filepath.Join(first, "index.html"): "one", filepath.Join(first, "old.css"): "x",
+	} {
+		if data, _ := os.ReadFile(file); string(data) != want {
+			t.Errorf("%s: %q", file, data)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(latest, "old.css")); err == nil {
+		t.Error("a file removed in version 2 was pulled with it")
+	}
+
+	// The raw site's /<id>/<path> and the wrapper page.
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	response, _ := client.Get(upload.URL + "/_latest/" + id + "/sub/a%20b.css?x=1")
+	if location := response.Header.Get("Location"); response.StatusCode != http.StatusFound || location != "/"+id+"/@2/sub/a%20b.css?x=1" {
+		t.Fatalf("latest redirect: %s %q", response.Status, location)
+	}
+	response, _ = http.Get(upload.URL + "/_view/" + id + "/sub/page.html")
+	page, _ := io.ReadAll(response.Body)
+	if response.StatusCode != http.StatusOK || !strings.Contains(string(page), `"rawHost":"artifacts-raw.r.test"`) ||
+		!strings.Contains(string(page), `"path":"sub/page.html"`) || response.Header.Get("X-Frame-Options") != "DENY" {
+		t.Fatalf("wrapper: %s\n%s", response.Status, page)
+	}
+	for _, path := range []string{"/_view/notes/", "/_view/missing-0000aaaa/", "/_latest/missing-0000aaaa/x"} {
+		if response, _ := http.Get(upload.URL + path); response.StatusCode != http.StatusNotFound {
+			t.Errorf("%s: %s", path, response.Status)
+		}
+	}
+	response, _ = http.Get(upload.URL + "/_bridge.js")
+	script, _ := io.ReadAll(response.Body)
+	if !strings.Contains(string(script), `location.protocol + "//" + "artifacts.r.test"`) {
+		t.Fatalf("bridge.js doesn't name the artifacts site:\n%.300s", script)
+	}
+}
+
+// toolbar sends a request the way the wrapper page does, through nginx.
+func toolbar(t *testing.T, upload *httptest.Server, login, origin, path, body string) (int, string) {
+	t.Helper()
+	method := http.MethodGet
+	if body != "" {
+		method = http.MethodPost
+	}
+	request, _ := http.NewRequest(method, upload.URL+"/_api/"+path, strings.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Origin", origin)
+	if login != "" {
+		request.Header.Set("X-Webauth-Login", login)
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	data, _ := io.ReadAll(response.Body)
+	return response.StatusCode, string(data)
+}
+
+func TestS3Comments(t *testing.T) {
+	upload := s3Site(t)
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{"index.html": "<p>hello</p>"})
+	id, _ := s3ID(publishS3(t, root))
+	app := "https://artifacts.r.test"
+
+	newThread := `{"version":1,"anchor":{"path":"","selector":"p:nth-of-type(1)","quote":{"exact":"hello"},"label":"\"hello\""},"text":"why?","to_agent":true}`
+	for _, c := range []struct {
+		login, origin, body string
+		want                int
+	}{
+		{"", app, newThread, http.StatusUnauthorized},
+		{"ada@example.com", "https://artifacts-raw.r.test", newThread, http.StatusForbidden},
+		{"ada@example.com", "https://evil.example", newThread, http.StatusForbidden},
+		{"ada@example.com", app, `{"version":9,"text":"x"}`, http.StatusBadRequest},
+		{"ada@example.com", app, `{"version":1,"text":" "}`, http.StatusBadRequest},
+	} {
+		if status, body := toolbar(t, upload, c.login, c.origin, id+"/threads", c.body); status != c.want {
+			t.Errorf("%s from %s: %d %s", c.login, c.origin, status, body)
+		}
+	}
+	status, body := toolbar(t, upload, "ada@example.com", app, id+"/threads", newThread)
+	var created thread
+	json.Unmarshal([]byte(body), &created)
+	if status != http.StatusOK || created.AttachedTo != `"hello"` || created.Version != 1 || !created.SentToClaude || created.Comments[0].Author != "ada@example.com" {
+		t.Fatalf("new thread: %d %s", status, body)
+	}
+
+	// Agents see it, reply and resolve; the toolbar sees that.
+	out, err := captureStdout(t, func() error { return comments([]string{"list", id}) })
+	if err != nil || !strings.Contains(out, "thread "+created.ID+"  sent to agent") || !strings.Contains(out, `ada@example.com: why?  [to agent]`) {
+		t.Fatalf("comments list: %v\n%s", err, out)
+	}
+	if err := comments([]string{"reply", id, created.ID}); err == nil {
+		t.Fatal("reply without -m")
+	}
+	if _, err := captureStdout(t, func() error { return comments([]string{"reply", id, created.ID, "-m", "because"}) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := captureStdout(t, func() error { return comments([]string{"resolve", id, created.ID}) }); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := captureStdout(t, func() error { return comments([]string{"list", id}) }); strings.Contains(out, created.ID) {
+		t.Fatalf("resolved thread listed as open:\n%s", out)
+	}
+	_, body = toolbar(t, upload, "ada@example.com", app, id, "")
+	var state artifactState
+	json.Unmarshal([]byte(body), &state)
+	if state.Me != "ada@example.com" || len(state.Threads) != 1 || !state.Threads[0].Resolved ||
+		state.Threads[0].Comments[1].Author != "agent" || state.Threads[0].Comments[1].Text != "because" || state.Pending != nil {
+		t.Fatalf("toolbar state: %s", body)
+	}
+	if status, _ := toolbar(t, upload, "ada@example.com", app, id+"/threads/nope/comments", `{"text":"x"}`); status != http.StatusNotFound {
+		t.Fatalf("reply to a missing thread: %d", status)
+	}
+}
+
+func TestS3Watch(t *testing.T) {
+	site := s3Site(t)
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{"index.html": "one"})
+	id, _ := s3ID(publishS3(t, root))
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		toolbar(t, site, "ada@example.com", "https://artifacts.r.test", id+"/threads", `{"version":1,"anchor":{"label":"the chart"},"text":"bigger"}`)
+		// publish's own output would land in the watch's captured stdout.
+		var reserved struct{ Version int }
+		s3Call(http.MethodPost, "/"+id+"/versions", map[string]int{"base": 1}, &reserved)
+		upload(os.Getenv("ARTIFACT_UPLOAD_URL")+"/"+id+"/@2/index.html", filepath.Join(root, "index.html"))
+		s3Call(http.MethodPost, "/"+id+"/versions/2/commit", nil, nil)
+	}()
+	out, err := captureStdout(t, func() error { return watch([]string{id, "-interval", "0.02", "-count", "2", "-json"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var events []watchEvent
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		var event watchEvent
+		json.Unmarshal([]byte(line), &event)
+		events = append(events, event)
+	}
+	kinds := map[string]watchEvent{}
+	for _, event := range events {
+		kinds[event.Event] = event
+	}
+	if len(events) != 2 || kinds["version"].Version != "2" || kinds["version"].Previous != "1" ||
+		kinds["comment"].Text != "bigger" || kinds["comment"].AttachedTo != "the chart" {
+		t.Fatalf("watch events:\n%s", out)
+	}
+	if err := watch([]string{"missing-0000aaaa", "-interval", "0.01"}); err == nil {
+		t.Fatal("watching a missing artifact")
 	}
 }
 
