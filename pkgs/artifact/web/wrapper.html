@@ -146,7 +146,8 @@ const CONFIG = {{.Config}};
       }
       if (changed) sendPins();
     } catch (error) {
-      if (error.status === 401) state.readOnly = true;
+      // 403: a tagged device, or another tailnet's.
+      if (error.status === 401 || error.status === 403) state.readOnly = true;
     }
     render();
   }
@@ -295,7 +296,7 @@ const CONFIG = {{.Config}};
           onchange: (e) => { state.resolved = e.target.checked; sendPins(); render(); } }), " resolved"),
         h("button", { class: "muted", title: "Close", onclick: () => { state.panel = false; render(); } }, "✕")),
       h("div", { class: "list" },
-        state.readOnly && h("div", { class: "notice" }, "Comments need a Tailscale login on this tailnet."),
+        state.readOnly && h("div", { class: "notice" }, "Comments need a Tailscale user on this tailnet, not a tagged device."),
         !state.readOnly && !state.draft && h("div", { class: "notice" }, "Click Comment, then click an element or select text on the page."),
         state.draft && composer(),
         threads.map(card)));
@@ -305,14 +306,14 @@ const CONFIG = {{.Config}};
     // Polling mustn't replace a field while someone types in it.
     if (ui.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA") return;
     document.body.classList.toggle("panel", state.panel);
-    ui.replaceChildren(
+    ui.replaceChildren(...[
       toolbar(),
       state.menu && state.data && menu(),
       state.panel && panel(),
       state.toast && h("div", { id: "toast" }, h("span", {}, `v${state.toast} was published`),
         state.version !== state.toast && h("button", { onclick: () => setVersion(state.toast) }, "View"),
         h("button", { class: "muted", onclick: () => { state.toast = null; render(); } }, "✕")),
-    );
+    ].filter(Boolean));
   }
 
   frame.src = rawURL();
