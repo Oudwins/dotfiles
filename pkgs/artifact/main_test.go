@@ -541,7 +541,7 @@ func s3Site(t *testing.T) *httptest.Server {
 		appHost: "artifacts.r.test", rawHost: "artifacts-raw.r.test", expire: 180 * 24 * time.Hour})
 	t.Cleanup(upload.Close)
 	router := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		request, _ := http.NewRequest(r.Method, upload.URL+r.URL.EscapedPath(), r.Body)
+		request, _ := http.NewRequest(r.Method, upload.URL+"/_upload"+r.URL.EscapedPath(), r.Body)
 		request.ContentLength = r.ContentLength
 		request.Header = r.Header.Clone()
 		request.Header.Set("Authorization", "Bearer tok")
@@ -572,8 +572,11 @@ func publishS3(t *testing.T, args ...string) string {
 
 func TestS3Versions(t *testing.T) {
 	upload := s3Site(t)
-	if response, _ := http.Get(upload.URL + "/"); response.StatusCode != http.StatusUnauthorized {
+	if response, _ := http.Get(upload.URL + "/_upload/"); response.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("listing without the token: %s", response.Status)
+	}
+	if response, _ := http.Get(upload.URL + "/"); response.StatusCode != http.StatusNotFound {
+		t.Fatalf("a path outside the server's prefixes: %s", response.Status)
 	}
 
 	root := t.TempDir()
@@ -732,12 +735,21 @@ func TestS3Comments(t *testing.T) {
 	_, body = toolbar(t, upload, "ada@example.com", app, id, "")
 	var state artifactState
 	json.Unmarshal([]byte(body), &state)
-	if state.Me != "ada@example.com" || len(state.Threads) != 1 || !state.Threads[0].Resolved ||
+	if len(state.Threads) != 1 || !state.Threads[0].Resolved ||
 		state.Threads[0].Comments[1].Author != "agent" || state.Threads[0].Comments[1].Text != "because" || state.Pending != nil {
 		t.Fatalf("toolbar state: %s", body)
 	}
 	if status, _ := toolbar(t, upload, "ada@example.com", app, id+"/threads/nope/comments", `{"text":"x"}`); status != http.StatusNotFound {
 		t.Fatalf("reply to a missing thread: %d", status)
+	}
+
+	// The agents' prefix doesn't lead to the toolbar's API, even with the token.
+	request, _ := http.NewRequest(http.MethodPost, os.Getenv("ARTIFACT_UPLOAD_URL")+"/_api/"+id+"/threads", strings.NewReader(newThread))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Origin", app)
+	request.Header.Set("X-Webauth-Login", "mallory")
+	if response, _ := http.DefaultClient.Do(request); response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("toolbar API through /_upload/: %s", response.Status)
 	}
 }
 

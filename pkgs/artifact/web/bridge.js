@@ -7,8 +7,11 @@
   window.__artifactBridge = true;
   const APP = location.protocol + "//" + "__APP_HOST__";
   const send = (message) => window.parent.postMessage(message, APP);
-  const match = location.pathname.match(/^\/[^/]+\/@\d+\/(.*)$/);
-  const path = match ? decodeURIComponent(match[1]) : "";
+  // The raw site's pages are /<id>/@<version>/<path>.
+  const match = location.pathname.match(/^\/([^/]+)\/@(\d+)\/(.*)$/);
+  if (!match) return;
+  const [, id, version, rest] = match;
+  const path = decodeURIComponent(rest);
 
   const host = document.createElement("artifact-comments");
   host.style.cssText = "position:absolute;top:0;left:0;width:0;height:0;z-index:2147483647;";
@@ -165,6 +168,7 @@
   }
 
   let hover = null;
+  let reported = null;
   function draw() {
     layer.replaceChildren();
     hover = null;
@@ -183,7 +187,9 @@
         send({ type: "open", id: pin.id });
       });
     }
-    send({ type: "placed", ids: placed });
+    // Pages that keep changing redraw often; the toolbar only needs news.
+    if (placed.join() !== reported) send({ type: "placed", ids: placed });
+    reported = placed.join();
   }
 
   let scheduled = false;
@@ -279,5 +285,5 @@
   window.addEventListener("load", redraw);
   new ResizeObserver(redraw).observe(document.body);
   new MutationObserver(redraw).observe(document.body, { childList: true, subtree: true, characterData: true });
-  send({ type: "ready", path });
+  send({ type: "ready", id, version: Number(version), path });
 })();

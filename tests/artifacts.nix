@@ -282,8 +282,8 @@ pkgs.testers.runNixOSTest {
     import re
 
     machine.wait_for_unit("artifact-upload.service")
-    machine.wait_for_open_port(8095)
     machine.wait_for_open_port(80)
+    server = "--unix-socket /run/artifact-upload.sock http://localhost/_upload"
 
     def get(path, expect=200, host="${host}", ip="127.0.0.1"):
         out = machine.succeed(
@@ -296,17 +296,19 @@ pkgs.testers.runNixOSTest {
     def raw(path, expect=200):
         return get(path, expect, host="${rawHost}")
 
-    with subtest("the upload server rejects requests without the token"):
-        status = machine.succeed("curl -s -o /dev/null -w '%{http_code}' -X PUT --data x http://127.0.0.1:8095/x/index.html")
+    with subtest("the upload server rejects requests without the token, and only nginx reaches it"):
+        status = machine.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -X PUT --data x {server}/x/index.html")
         assert status == "401", status
-        status = machine.succeed("curl -s -o /dev/null -w '%{http_code}' -X PUT -H 'Authorization: Bearer wrong' --data x http://127.0.0.1:8095/x/index.html")
+        status = machine.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -X PUT -H 'Authorization: Bearer wrong' --data x {server}/x/index.html")
         assert status == "401", status
+        status = machine.succeed(f"setpriv --reuid=nobody --regid=nogroup --clear-groups curl -s -o /dev/null -w '%{{http_code}}' {server}/ || true")
+        assert status == "000", f"the socket as another user: {status}"
         status = machine.succeed("curl -s -o /dev/null -w '%{http_code}' -X PUT --data x -H 'Host: ${host}' http://127.0.0.1/_upload/x/index.html")
         assert status == "401", f"PUT to the site's /_upload/ without the token: {status}"
         # nginx refuses on the declared length, before reading any body.
         status = machine.succeed("curl -s -o /dev/null -w '%{http_code}' -X PUT --data x -H 'Content-Length: 300000000' -H 'Host: ${host}' http://127.0.0.1/_upload/x/big.bin || true")
         assert status == "413", f"oversized PUT to the site's /_upload/: {status}"
-        status = machine.succeed("curl -s --path-as-is -o /dev/null -w '%{http_code}' -X PUT -H 'Authorization: Bearer ${token}' --data x http://127.0.0.1:8095/x/../y")
+        status = machine.succeed(f"curl -s --path-as-is -o /dev/null -w '%{{http_code}}' -X PUT -H 'Authorization: Bearer ${token}' --data x {server}/x/../y")
         assert status == "400", status
 
     with subtest("a directory is published as version 1, behind the toolbar"):
@@ -390,7 +392,7 @@ pkgs.testers.runNixOSTest {
         raw(f"/{site}/@1/")
 
     with subtest("artifacts are listed only with the token, with their latest version"):
-        status = machine.succeed("curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8095/")
+        status = machine.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' {server}/")
         assert status == "401", f"listing without the token: {status}"
         status = machine.succeed("curl -s -o /dev/null -w '%{http_code}' -H 'Host: ${host}' http://127.0.0.1/_upload/")
         assert status == "401", f"listing through the site without the token: {status}"
@@ -416,6 +418,8 @@ pkgs.testers.runNixOSTest {
         assert status == "401", f"comment from off the tailnet: {status}"
         status = machine.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' {api} -H 'Origin: http://${rawHost}' --data '{new}' http://127.0.0.1/_api/{site}/threads")
         assert status == "403", f"comment from the raw site: {status}"
+        status = machine.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -H 'Content-Type: application/json' {app} -H 'X-Webauth-Login: mallory' --data '{new}' http://127.0.0.1:28760/artifacts/_upload/_api/{site}/threads")
+        assert status == "400", f"toolbar API through the agents' /_upload/: {status}"
         created = json.loads(machine.succeed(f"curl -sf {api} {app} -H 'X-Webauth-Login: mallory' --data '{new}' http://127.0.0.1/_api/{site}/threads"))
         assert created["comments"][0]["author"] == "ada@example.com", created
         out = machine.succeed(f"artifact comments list {site}")
@@ -449,7 +453,7 @@ pkgs.testers.runNixOSTest {
     with subtest("provisioning can run again"):
         machine.succeed("systemctl restart rustfs-provision.service")
         machine.succeed("systemctl restart artifact-upload.service")
-        machine.wait_for_open_port(8095)
+        machine.wait_for_unit("artifact-upload.service")
         publish("/tmp/notes.html", notes)
 
     # Last, since jumping the clock expires everything uploaded before.

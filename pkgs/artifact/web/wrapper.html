@@ -166,7 +166,10 @@ const CONFIG = {{.Config}};
     if (event.source !== frame.contentWindow || event.origin !== RAW) return;
     const message = event.data || {};
     if (message.type === "ready") {
-      state.ready = true;
+      // A link may lead to another artifact on the raw site; that page gets no toolbar.
+      state.ready = message.id === CONFIG.id;
+      if (!state.ready) return render();
+      state.version = Number(message.version);
       state.page = String(message.path || "");
       syncURL();
       post({ type: "mode", on: state.commenting });

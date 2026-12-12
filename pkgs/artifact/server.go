@@ -1,8 +1,8 @@
 // `artifact serve`, the s3 backend's server. Behind nginx it answers:
 //
-//   - /_upload/… (nginx strips the prefix; Agent Vault adds the bearer token it
-//     checks): agents reserve, upload and commit versions, list and pull
-//     artifacts, and reply to or resolve comment threads.
+//   - /_upload/… (Agent Vault adds the bearer token it checks): agents reserve,
+//     upload and commit versions, list and pull artifacts, and reply to or
+//     resolve comment threads.
 //   - /_api/… (nginx's auth_request adds the viewer's Tailscale login as
 //     X-Webauth-Login): the toolbar reads versions and threads, and comments.
 //   - /_view/…: the wrapper page, the toolbar around an iframe of the raw site.
@@ -12,6 +12,9 @@
 // A version is an immutable prefix <id>/@<n>/ in the bucket. The rest of an
 // artifact (its versions, which one is latest, its comment threads) is one
 // JSON file per artifact in -state-dir.
+//
+// It trusts X-Webauth-Login, so only nginx may reach it: under systemd it
+// takes the socket systemd passes, which only nginx can open.
 package main
 
 import (
@@ -29,6 +32,7 @@ import (
 	"io/fs"
 	"log"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -83,8 +87,6 @@ type artifactState struct {
 	Pending  map[int]int `json:"pending,omitempty"`
 	Versions []version   `json:"versions"`
 	Threads  []thread    `json:"threads"`
-	// The viewer's login, only in answers to the toolbar.
-	Me string `json:"me,omitempty"`
 }
 
 type statusError struct {
@@ -100,7 +102,7 @@ func errStatus(status int, format string, args ...any) error {
 
 func serve(args []string) error {
 	flags := flag.NewFlagSet("serve", flag.ExitOnError)
-	listen := flags.String("listen", "127.0.0.1:8095", "address to listen on")
+	listen := flags.String("listen", "127.0.0.1:8095", "address to listen on, without a socket from systemd")
 	endpoint := flags.String("endpoint", "http://127.0.0.1:9000", "S3 endpoint (path-style)")
 	bucket := flags.String("bucket", "artifacts", "bucket uploads are written to")
 	region := flags.String("region", "us-east-1", "S3 region requests are signed for")
@@ -145,8 +147,18 @@ func serve(args []string) error {
 	if s.accessKey == "" || s.stateDir == "" {
 		return errors.New("-access-key and -state-dir are required")
 	}
-	log.Printf("accepting uploads for bucket %s on %s", s.bucket, *listen)
-	return http.ListenAndServe(*listen, s)
+	// systemd socket activation passes the listening socket as fd 3.
+	var listener net.Listener
+	if os.Getenv("LISTEN_FDS") == "1" && os.Getenv("LISTEN_PID") == strconv.Itoa(os.Getpid()) {
+		listener, err = net.FileListener(os.NewFile(3, "systemd socket"))
+	} else {
+		listener, err = net.Listen("tcp", *listen)
+	}
+	if err != nil {
+		return err
+	}
+	log.Printf("accepting uploads for bucket %s on %s", s.bucket, listener.Addr())
+	return http.Serve(listener, s)
 }
 
 func readSecret(file string) (string, error) {
@@ -177,8 +189,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
 		io.WriteString(w, strings.Replace(bridgeJS, `"__APP_HOST__"`, strconv.Quote(s.appHost), 1))
+	case strings.HasPrefix(p, "/_upload/"):
+		err = s.serveAgent(w, r, strings.TrimPrefix(p, "/_upload/"))
 	default:
-		err = s.serveAgent(w, r)
+		err = errStatus(http.StatusNotFound, "not found")
 	}
 	if err != nil {
 		var status *statusError
@@ -191,12 +205,11 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveAgent answers requests carrying the bearer token, from Agent Vault.
-func (s *server) serveAgent(w http.ResponseWriter, r *http.Request) error {
+func (s *server) serveAgent(w http.ResponseWriter, r *http.Request, rest string) error {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || subtle.ConstantTimeCompare([]byte(token), []byte(s.token)) != 1 {
 		return errStatus(http.StatusUnauthorized, "invalid or missing bearer token")
 	}
-	rest := strings.TrimPrefix(r.URL.Path, "/")
 	if rest == "" && r.Method == http.MethodGet {
 		return s.list(w)
 	}
@@ -260,9 +273,7 @@ func (s *server) serveAPI(w http.ResponseWriter, r *http.Request, rest string) e
 		if err != nil {
 			return err
 		}
-		state = s.present(state)
-		state.Me = login
-		return writeJSON(w, state)
+		return writeJSON(w, s.present(state))
 	}
 	if r.Method != http.MethodPost {
 		return errStatus(http.StatusMethodNotAllowed, "only GET and POST")
@@ -421,17 +432,17 @@ func (s *server) reserve(w http.ResponseWriter, id string, base int) error {
 
 // commit makes an uploaded version the latest, with the files the bucket holds for it.
 func (s *server) commit(w http.ResponseWriter, r *http.Request, id string, n int) error {
-	_, err := s.update(id, false, func(state *artifactState) error {
+	files, err := s.listObjects(r, fmt.Sprintf("%s/@%d/", id, n))
+	if err != nil {
+		return err
+	}
+	_, err = s.update(id, false, func(state *artifactState) error {
 		base, ok := state.Pending[n]
 		if !ok {
 			return errStatus(http.StatusConflict, "version %d of %s isn't open", n, id)
 		}
 		if base != state.Latest {
 			return errStatus(http.StatusConflict, "artifact %s is now at version %d; publish again", id, state.Latest)
-		}
-		files, err := s.listObjects(r, fmt.Sprintf("%s/@%d/", id, n))
-		if err != nil {
-			return err
 		}
 		if len(files) == 0 {
 			return errStatus(http.StatusBadRequest, "version %d of %s has no files", n, id)

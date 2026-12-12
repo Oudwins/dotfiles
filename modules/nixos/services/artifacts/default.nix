@@ -36,7 +36,7 @@ let
   site = "${config.my.server.location}.${config.my.domain}";
   host = "${config.my.services.artifacts.subdomain}.${site}";
   rawHost = "${config.my.services.artifacts.subdomain}-raw.${site}";
-  upload = "http://127.0.0.1:${toString cfg.port}";
+  upload = "http://unix:${cfg.socket}:";
 in
 {
   imports = [
@@ -51,10 +51,11 @@ in
       readOnly = true;
       description = "Where artifacts are served and uploaded; agents.artifacts uses it when its address is null.";
     };
-    port = lib.mkOption {
-      type = lib.types.port;
-      default = 8095;
-      description = "Loopback port of the upload server.";
+    socket = lib.mkOption {
+      type = lib.types.str;
+      default = "/run/artifact-upload.sock";
+      readOnly = true;
+      description = "The upload server's socket, which only nginx can open.";
     };
     expireDays = lib.mkOption {
       type = lib.types.ints.positive;
@@ -126,17 +127,30 @@ in
     # Puts the viewer's Tailscale login on /_api/ requests.
     services.nginx.tailscaleAuth.enable = true;
 
+    # The server trusts the X-Webauth-Login nginx sets, so nothing else on the
+    # machine, agents included, may reach it.
+    systemd.sockets.artifact-upload = {
+      wantedBy = [ "sockets.target" ];
+      listenStreams = [ cfg.socket ];
+      socketConfig = {
+        SocketUser = config.services.nginx.user;
+        SocketGroup = config.services.nginx.group;
+        SocketMode = "0600";
+      };
+    };
+
     systemd.services.artifact-upload = {
       description = "Artifact upload server";
       after = [ "rustfs-provision.service" ];
-      requires = [ "rustfs-provision.service" ];
+      requires = [
+        "rustfs-provision.service"
+        "artifact-upload.socket"
+      ];
       wantedBy = [ "multi-user.target" ];
       serviceConfig = {
         ExecStart = lib.escapeShellArgs [
           (lib.getExe pkgs.artifact)
           "serve"
-          "-listen"
-          "127.0.0.1:${toString cfg.port}"
           "-endpoint"
           "http://${rustfs}"
           "-bucket"
@@ -186,7 +200,7 @@ in
       # stream to the upload server, which rejects a missing token before
       # reading them.
       locations."/_upload/" = {
-        proxyPass = "http://127.0.0.1:${toString cfg.port}/";
+        proxyPass = "${upload}/_upload/";
         extraConfig = ''
           client_max_body_size ${toString maxSize};
           proxy_request_buffering off;
