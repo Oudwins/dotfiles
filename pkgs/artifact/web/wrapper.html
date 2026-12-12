@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.ID}}</title>
+<style>
+  :root { color-scheme: dark; --bg: #0a0a0a; --surface: #111; --border: #262626; --text: #ededed; --muted: #a1a1a1;
+    --accent: #52a8ff; --amber: #f5a623; --green: #45d483; --red: #ff6166; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.45 Geist, system-ui, sans-serif; }
+  button, textarea, input { font: inherit; color: inherit; }
+  button { background: none; border: 0; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .mono { font-family: "Geist Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  #frame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+  body.panel #frame { width: calc(100% - 360px); }
+  #toolbar { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 8px 24px rgb(0 0 0 / .45); z-index: 3; }
+  body.panel #toolbar { left: calc(50% - 180px); }
+  #toolbar > * { display: flex; align-items: center; padding: 5px 12px; border-radius: 999px; white-space: nowrap; color: var(--text); text-decoration: none; }
+  #toolbar > *:hover, #toolbar > .on { background: #1f1f1f; }
+  #toolbar > .on.comment { color: var(--accent); }
+  #toolbar > [disabled] { color: var(--muted); cursor: default; background: none; }
+  #menu { position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%); width: 260px; max-height: 50vh; overflow: auto; padding: 4px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .45); z-index: 3; }
+  body.panel #menu { left: calc(50% - 180px); }
+  #menu button { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 6px; text-align: left; }
+  #menu button:hover, #menu button.on { background: #1f1f1f; }
+  .muted { color: var(--muted); }
+  .small { font-size: 11.5px; }
+  #panel { position: fixed; top: 0; right: 0; bottom: 0; width: 360px; display: flex; flex-direction: column;
+    background: var(--bg); border-left: 1px solid var(--border); z-index: 2; }
+  #panel header { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  #panel header h1 { font-size: 13px; margin: 0; flex: 1; }
+  #panel .list { flex: 1; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .card { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 10px 12px; }
+  .card.on { border-color: var(--accent); }
+  .card .head { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+  .badge { font: 11px "Geist Mono", ui-monospace, monospace; padding: 0 6px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); }
+  .badge.amber { color: var(--amber); border-color: rgb(245 166 35 / .4); }
+  .badge.green { color: var(--green); border-color: rgb(69 212 131 / .4); }
+  .quote { color: var(--muted); font-size: 12px; border-left: 2px solid var(--border); padding-left: 8px; margin: 4px 0 8px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .comment { margin: 6px 0; }
+  .comment .text { white-space: pre-wrap; word-wrap: break-word; }
+  textarea { width: 100%; min-height: 56px; resize: vertical; padding: 6px 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+  .actions { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  .actions label { flex: 1; color: var(--muted); font-size: 12px; display: flex; gap: 5px; align-items: center; }
+  .btn { padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; }
+  .btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .btn:hover { border-color: #3a3a3a; }
+  .notice { padding: 10px 12px; color: var(--muted); font-size: 12px; border: 1px dashed var(--border); border-radius: 8px; }
+  #toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px 12px;
+    background: var(--surface); border: 1px solid rgb(82 168 255 / .5); border-radius: 8px; z-index: 3; }
+  #toast button { color: var(--accent); }
+  .error { color: var(--red); font-size: 12px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<iframe id="frame" title="artifact" allow="fullscreen; clipboard-write"
+  sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals"></iframe>
+<div id="ui"></div>
+<script>
+const CONFIG = {{.Config}};
+(() => {
+  const RAW = location.protocol + "//" + CONFIG.rawHost;
+  const frame = document.getElementById("frame");
+  const ui = document.getElementById("ui");
+  const encode = (p) => p.split("/").map(encodeURIComponent).join("/");
+
+  const state = {
+    version: Number(new URLSearchParams(location.search).get("v")) || CONFIG.latest,
+    page: CONFIG.path,
+    data: null,
+    readOnly: false,
+    commenting: false,
+    menu: false,
+    panel: false,
+    resolved: false,
+    draft: null,
+    focused: null,
+    placed: new Set(),
+    ready: false,
+    seenLatest: CONFIG.latest,
+    toast: null,
+    error: null,
+    replies: {},
+    agent: {},
+  };
+  const latest = () => (state.data ? state.data.latest : CONFIG.latest);
+  const rawURL = () => `${RAW}/${CONFIG.id}/@${state.version}/${encode(state.page)}`;
+
+  function syncURL() {
+    const query = state.version !== latest() ? `?v=${state.version}` : "";
+    history.replaceState(null, "", `/${CONFIG.id}/${encode(state.page)}${query}`);
+  }
+
+  function setVersion(n) {
+    state.version = n;
+    state.menu = false;
+    state.toast = null;
+    state.ready = false;
+    state.placed = new Set();
+    frame.src = rawURL();
+    syncURL();
+    render();
+  }
+
+  const post = (message) => state.ready && frame.contentWindow.postMessage(message, RAW);
+
+  async function api(path, body) {
+    const response = await fetch(`/_api/${CONFIG.id}${path}`, body
+      ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+      : { cache: "no-store" });
+    if (!response.ok) throw Object.assign(new Error((await response.text()).trim() || response.statusText), { status: response.status });
+    return response.json();
+  }
+
+  // Threads on the page shown, numbered in the order they were started.
+  function pageThreads() {
+    const all = state.data ? state.data.threads : [];
+    return all
+      .filter((t) => ((t.anchor && t.anchor.path) || "") === state.page)
+      .map((t, index) => ({ ...t, n: index + 1 }));
+  }
+
+  function sendPins() {
+    post({
+      type: "pins",
+      pins: pageThreads()
+        .filter((t) => state.resolved || !t.resolved)
+        .map((t) => ({ id: t.id, n: t.n, anchor: t.anchor, resolved: t.resolved, sameVersion: t.version === state.version })),
+    });
+  }
+
+  async function refresh() {
+    try {
+      const data = await api("");
+      const changed = JSON.stringify(data) !== JSON.stringify(state.data);
+      state.data = data;
+      state.readOnly = false;
+      if (data.latest > state.seenLatest) {
+        state.seenLatest = data.latest;
+        state.toast = data.latest;
+      }
+      if (changed) sendPins();
+    } catch (error) {
+      if (error.status === 401) state.readOnly = true;
+    }
+    render();
+  }
+
+  async function act(run) {
+    state.error = null;
+    try {
+      await run();
+      await refresh();
+    } catch (error) {
+      state.error = error.message;
+      render();
+    }
+  }
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== frame.contentWindow || event.origin !== RAW) return;
+    const message = event.data || {};
+    if (message.type === "ready") {
+      // A link may lead to another artifact on the raw site; that page gets no toolbar.
+      state.ready = message.id === CONFIG.id;
+      if (!state.ready) return render();
+      state.version = Number(message.version);
+      state.page = String(message.path || "");
+      syncURL();
+      post({ type: "mode", on: state.commenting });
+      sendPins();
+    } else if (!state.ready) {
+      return;
+    } else if (message.type === "anchor" && state.commenting && !state.readOnly) {
+      state.draft = { anchor: message.anchor, text: "", agent: false };
+      state.panel = true;
+      setCommenting(false);
+    } else if (message.type === "open") {
+      state.focused = message.id;
+      state.panel = true;
+      post({ type: "focus", id: message.id });
+    } else if (message.type === "placed") {
+      state.placed = new Set(message.ids || []);
+    } else if (message.type === "mode") {
+      state.commenting = !!message.on;
+    }
+    render();
+  });
+
+  function setCommenting(on) {
+    state.commenting = on;
+    post({ type: "mode", on });
+    render();
+  }
+
+  function h(tag, props = {}, ...children) {
+    const element = document.createElement(tag);
+    for (const [key, value] of Object.entries(props)) {
+      if (key.startsWith("on")) element.addEventListener(key.slice(2), value);
+      else if (key === "class") element.className = value;
+      else if (value === true) element.setAttribute(key, "");
+      else if (value !== false && value != null) element.setAttribute(key, value);
+    }
+    for (const child of children.flat()) if (child != null && child !== false) element.append(child);
+    return element;
+  }
+
+  function ago(iso) {
+    const seconds = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+    if (seconds < 60) return "now";
+    for (const [unit, size] of [["d", 86400], ["h", 3600], ["m", 60]]) if (seconds >= size) return Math.floor(seconds / size) + unit;
+  }
+
+  function toolbar() {
+    const open = pageThreads().filter((t) => !t.resolved).length;
+    return h("div", { id: "toolbar" },
+      h("button", { class: state.menu ? "on mono" : "mono", disabled: !state.data, title: "Versions",
+        onclick: () => { state.menu = !state.menu; render(); } },
+        `v${state.version}${state.version === latest() ? " · latest" : ""} ▾`),
+      h("button", { class: state.panel ? "on" : "", onclick: () => { state.panel = !state.panel; render(); } }, `Comments ${open}`),
+      h("button", { class: "comment" + (state.commenting ? " on" : ""), disabled: state.readOnly || !state.data,
+        title: state.readOnly ? "Commenting needs a Tailscale login" : "Click an element or select text (Esc to stop)",
+        onclick: () => setCommenting(!state.commenting) }, state.commenting ? "Commenting…" : "Comment"),
+      h("a", { href: rawURL(), target: "_blank", rel: "noopener", title: "Open this page without the toolbar" }, "Raw ↗"));
+  }
+
+  function menu() {
+    const versions = state.data.versions.filter((v) => !v.expired).slice().reverse();
+    return h("div", { id: "menu" }, versions.map((v) => {
+      const count = state.data.threads.filter((t) => t.version === v.n).length;
+      return h("button", { class: v.n === state.version ? "on" : "", onclick: () => setVersion(v.n) },
+        h("span", { class: "mono" }, `v${v.n}${v.n === state.data.latest ? " · latest" : ""}`),
+        h("span", { class: "muted small" }, (count ? `${count} 💬 · ` : "") + ago(v.at)));
+    }));
+  }
+
+  function anchorText(anchor) {
+    return (anchor && anchor.label) || "";
+  }
+
+  function composer() {
+    const draft = state.draft;
+    const area = h("textarea", { placeholder: "Add a comment…", oninput: (e) => (draft.text = e.target.value) });
+    area.value = draft.text;
+    queueMicrotask(() => area.focus());
+    return h("div", { class: "card on" },
+      h("div", { class: "head" }, h("strong", {}, "New comment"), h("span", { class: "badge" }, `v${state.version}`)),
+      h("div", { class: "quote" }, anchorText(draft.anchor)),
+      area,
+      h("div", { class: "actions" },
+        h("label", {}, h("input", { type: "checkbox", checked: draft.agent, onchange: (e) => (draft.agent = e.target.checked) }), "Send to agent"),
+        h("button", { class: "btn", onclick: () => { state.draft = null; render(); } }, "Cancel"),
+        h("button", { class: "btn primary", onclick: () => act(async () => {
+          await api("/threads", { version: state.version, anchor: draft.anchor, text: draft.text, to_agent: draft.agent });
+          state.draft = null;
+        }) }, "Comment")),
+      state.error && h("div", { class: "error" }, state.error));
+  }
+
+  function card(t) {
+    const outdated = !t.resolved && state.ready && !state.placed.has(t.id);
+    const reply = h("textarea", { placeholder: "Reply…", oninput: (e) => (state.replies[t.id] = e.target.value) });
+    reply.value = state.replies[t.id] || "";
+    return h("div", { class: "card" + (state.focused === t.id ? " on" : ""), "data-thread": t.id,
+      onclick: (e) => { if (e.target.closest("textarea,button,label")) return; state.focused = t.id; post({ type: "focus", id: t.id }); render(); } },
+      h("div", { class: "head" },
+        h("strong", { class: "mono" }, `#${t.n}`),
+        h("span", { class: "badge" }, `v${t.version}`),
+        t.resolved && h("span", { class: "badge green" }, "resolved"),
+        outdated && h("span", { class: "badge amber", title: "Not found on this version" }, "not on this version"),
+        t.sent_to_claude && h("span", { class: "badge" }, "agent")),
+      h("div", { class: "quote" }, anchorText(t.anchor)),
+      t.comments.map((c) => h("div", { class: "comment" },
+        h("div", { class: "small" }, h("strong", {}, c.author), h("span", { class: "muted" }, ` · ${ago(c.created_at)}`)),
+        h("div", { class: "text" }, c.text))),
+      !state.readOnly && !t.resolved && h("div", {},
+        reply,
+        h("div", { class: "actions" },
+          h("label", {}, h("input", { type: "checkbox", checked: !!state.agent[t.id], onchange: (e) => (state.agent[t.id] = e.target.checked) }), "Send to agent"),
+          h("button", { class: "btn", onclick: () => act(() => api(`/threads/${t.id}/resolve`, { text: state.replies[t.id] || "" }).then(() => (state.replies[t.id] = ""))) }, "Resolve"),
+          h("button", { class: "btn primary", onclick: () => act(() => api(`/threads/${t.id}/comments`, { text: state.replies[t.id] || "", to_agent: !!state.agent[t.id] }).then(() => (state.replies[t.id] = ""))) }, "Reply"))));
+  }
+
+  function panel() {
+    const threads = pageThreads().filter((t) => state.resolved || !t.resolved).reverse();
+    return h("aside", { id: "panel" },
+      h("header", {},
+        h("h1", {}, "Comments"),
+        h("label", { class: "muted small" }, h("input", { type: "checkbox", checked: state.resolved,
+          onchange: (e) => { state.resolved = e.target.checked; sendPins(); render(); } }), " resolved"),
+        h("button", { class: "muted", title: "Close", onclick: () => { state.panel = false; render(); } }, "✕")),
+      h("div", { class: "list" },
+        state.readOnly && h("div", { class: "notice" }, "Comments need a Tailscale login on this tailnet."),
+        !state.readOnly && !state.draft && h("div", { class: "notice" }, "Click Comment, then click an element or select text on the page."),
+        state.draft && composer(),
+        threads.map(card)));
+  }
+
+  function render() {
+    // Polling mustn't replace a field while someone types in it.
+    if (ui.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA") return;
+    document.body.classList.toggle("panel", state.panel);
+    ui.replaceChildren(
+      toolbar(),
+      state.menu && state.data && menu(),
+      state.panel && panel(),
+      state.toast && h("div", { id: "toast" }, h("span", {}, `v${state.toast} was published`),
+        state.version !== state.toast && h("button", { onclick: () => setVersion(state.toast) }, "View"),
+        h("button", { class: "muted", onclick: () => { state.toast = null; render(); } }, "✕")),
+    );
+  }
+
+  frame.src = rawURL();
+  syncURL();
+  render();
+  refresh();
+  setInterval(() => document.visibilityState === "visible" && refresh(), 10000);
+})();
+</script>
+</body>
+</html>
