@@ -225,7 +225,7 @@ const CONFIG = {{.Config}};
         `v${state.version}${state.version === latest() ? " · latest" : ""} ▾`),
       h("button", { class: state.panel ? "on" : "", onclick: () => { state.panel = !state.panel; render(); } }, `Comments ${open}`),
       h("button", { class: "comment" + (state.commenting ? " on" : ""), disabled: state.readOnly || !state.data,
-        title: state.readOnly ? "Commenting needs a Tailscale login" : "Click an element or select text (Esc to stop)",
+        title: state.readOnly ? "Commenting needs a Tailscale user on this tailnet, not a tagged device" : "Click an element or select text (Esc to stop)",
         onclick: () => setCommenting(!state.commenting) }, state.commenting ? "Commenting…" : "Comment"),
       h("a", { href: rawURL(), target: "_blank", rel: "noopener", title: "Open this page without the toolbar" }, "Raw ↗"));
   }
