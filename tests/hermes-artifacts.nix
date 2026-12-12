@@ -20,6 +20,7 @@ let
     inherit (flake.inputs) secrets;
   };
   host = "artifacts.r.test";
+  rawHost = "artifacts-raw.r.test";
   token = "test-upload-token";
   # The shared secrets file, encrypted to a throwaway age key.
   testSecrets =
@@ -63,6 +64,7 @@ pkgs.testers.runNixOSTest {
     config = {
       my.domain = "test";
       my.server.location = "r";
+      my.tailnet = "test.ts.net";
       virtualisation.memorySize = 2048;
 
       # Hermes itself isn't run; only its user and state directory are needed.
@@ -86,11 +88,11 @@ pkgs.testers.runNixOSTest {
             sopsFile = lib.mkForce "${testSecrets}/artifacts.yaml";
           });
 
-      # No certificates in the test: serve the site over plain HTTP.
-      services.nginx.virtualHosts.${host} = {
+      # No certificates in the test: serve the sites over plain HTTP.
+      services.nginx.virtualHosts = lib.genAttrs [ host rawHost ] (_: {
         useACMEHost = lib.mkForce null;
         addSSL = lib.mkForce false;
-      };
+      });
     };
   };
 
@@ -118,7 +120,7 @@ pkgs.testers.runNixOSTest {
         url = hermes("artifact publish /tmp/Report")
         match = re.fullmatch(r"https://${host}/(report-[0-9a-f]{8})/", url)
         assert match, url
-        body = machine.succeed(f"curl -s -H 'Host: ${host}' http://127.0.0.1/{match.group(1)}/")
+        body = machine.succeed(f"curl -s -H 'Host: ${rawHost}' http://127.0.0.1/{match.group(1)}/@1/")
         assert "<h1>Hermes</h1>" in body, body
         assert match.group(1) in hermes("artifact list"), "artifact list"
   '';

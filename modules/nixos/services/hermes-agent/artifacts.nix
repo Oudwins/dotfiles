@@ -52,7 +52,7 @@ in
       }
     ];
     locations."/" = {
-      proxyPass = "http://127.0.0.1:${toString artifacts.port}/";
+      proxyPass = "http://unix:${artifacts.socket}:/_upload/";
       # The upload server enforces the size limit.
       extraConfig = ''
         include ${config.sops.templates."hermes-artifacts-auth.conf".path};

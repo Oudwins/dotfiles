@@ -13,30 +13,28 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/xml"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
 	"maps"
 	"mime"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -46,19 +44,23 @@ const usage = `Usage:
       Log in to claude.ai for the claude backend (separate from any agent's login).
   artifact publish [-id ID-OR-URL] PATH
       Upload a file or a directory (recursively, skipping hidden files, keeping
-      relative paths) and print its URL. -id updates an existing artifact in
-      place and keeps its URL. On claude, a directory needs a top-level
-      index.html. Manage access in the artifact’s Share menu.
-  artifact pull ID-OR-URL DEST
+      relative paths) and print its URL. -id publishes a new version of an
+      existing artifact and keeps its URL. On claude, a directory needs a
+      top-level index.html. Manage access in the artifact’s Share menu.
+  artifact pull [-version N] ID-OR-URL DEST
       Download an artifact's files into DEST, which must be new or empty.
+      -version picks an older version (s3 only; default: the latest).
   artifact list [-json]
       List artifacts, including ones published from other machines (on
       claude: yours and the ones shared with you).
   artifact comments list ID-OR-URL [-all] [-json]
-      Show open comment threads (-all: resolved ones too). claude only.
+      Show open comment threads (-all: resolved ones too).
+  artifact comments reply ID-OR-URL THREAD -m TEXT
+  artifact comments resolve ID-OR-URL THREAD [-m TEXT]
+      Reply to a thread, or resolve it with an optional last comment. s3 only.
   artifact watch ID-OR-URL [-interval S] [-count N] [-no-comments] [-json]
       Print new versions, comments and resolved threads as they happen.
-      -count exits after N events. claude only.
+      -count exits after N events.
   artifact serve [flags]
       Run the s3 backend's upload server (see artifact serve -h).
 
@@ -141,7 +143,7 @@ func printJSON(value any) error {
 }
 
 func errNotSupported(command string) error {
-	return fmt.Errorf("%s is not supported by the s3 backend; it needs ARTIFACT_BACKEND=claude", command)
+	return fmt.Errorf("%s is not supported by the claude backend; it needs ARTIFACT_BACKEND=s3", command)
 }
 
 // The form newID generates. Uploads accept no other IDs, so agents can't pick
@@ -167,10 +169,18 @@ func publish(args []string) error {
 	if err != nil {
 		return err
 	}
+	// The version this one replaces: the latest, or none for a new artifact.
+	base := 0
 	if *id == "" {
 		*id = newID(root)
 	} else if *id, err = s3ID(*id); err != nil {
 		return err
+	} else {
+		var state artifactState
+		if err := s3Call(http.MethodGet, "/"+*id, nil, &state); err != nil {
+			return err
+		}
+		base = state.Latest
 	}
 
 	// Keys relative to the artifact, mapped to local paths.
@@ -203,10 +213,22 @@ func publish(args []string) error {
 		files[filepath.Base(root)] = root
 	}
 
+	// Each publish uploads a new version, which only replaces the latest once
+	// every file is in.
+	var reserved struct {
+		Version int `json:"version"`
+	}
+	if err := s3Call(http.MethodPost, "/"+*id+"/versions", map[string]int{"base": base}, &reserved); err != nil {
+		return err
+	}
+	prefix := fmt.Sprintf("%s/@%d/", *id, reserved.Version)
 	for _, key := range slices.Sorted(maps.Keys(files)) {
-		if err := upload(uploadURL+"/"+escapePath(*id+"/"+key), files[key]); err != nil {
+		if err := upload(uploadURL+"/"+escapePath(prefix+key), files[key]); err != nil {
 			return fmt.Errorf("upload %s: %w", key, err)
 		}
+	}
+	if err := s3Call(http.MethodPost, fmt.Sprintf("/%s/versions/%d/commit", *id, reserved.Version), nil, nil); err != nil {
+		return err
 	}
 
 	if !info.IsDir() {
@@ -260,6 +282,38 @@ func newID(file string) string {
 	return slug + "-" + hex.EncodeToString(suffix)
 }
 
+// s3Call sends a request to the upload server through Agent Vault, with body
+// as JSON, and decodes its JSON answer into out.
+func s3Call(method, path string, body, out any) error {
+	uploadURL, _, err := s3URLs()
+	if err != nil {
+		return err
+	}
+	var reader io.Reader
+	if body != nil {
+		data, _ := json.Marshal(body)
+		reader = bytes.NewReader(data)
+	}
+	request, err := http.NewRequest(method, uploadURL+path, reader)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode/100 != 2 {
+		message, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
+		return &apiError{status: response.StatusCode, body: message}
+	}
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(response.Body).Decode(out)
+}
+
 func upload(target, file string) error {
 	body, err := os.Open(file)
 	if err != nil {
@@ -295,16 +349,21 @@ func upload(target, file string) error {
 }
 
 func pull(args []string) error {
-	positional := parseArgs(flag.NewFlagSet("pull", flag.ExitOnError), args, 2)
+	flags := flag.NewFlagSet("pull", flag.ExitOnError)
+	pick := flags.Int("version", 0, "version to pull (default: the latest); s3 only")
+	positional := parseArgs(flags, args, 2)
 	id, dest := positional[0], positional[1]
 	name, err := backend()
 	if err != nil {
 		return err
 	}
 	if name == "claude" {
+		if *pick != 0 {
+			return errNotSupported("artifact pull -version")
+		}
 		err = claudePull(id, dest)
 	} else {
-		err = s3Pull(id, dest)
+		err = s3Pull(id, dest, *pick)
 	}
 	if err != nil {
 		return err
@@ -357,6 +416,7 @@ type listedArtifact struct {
 	Title   string       `json:"title,omitempty"`
 	Updated string       `json:"updated"`
 	Owner   string       `json:"owner,omitempty"`
+	Version int          `json:"version,omitempty"`
 	Files   []listedFile `json:"files,omitempty"`
 }
 
@@ -395,7 +455,7 @@ func list(args []string) error {
 	for _, artifact := range artifacts {
 		detail := artifact.Title
 		if artifact.Files != nil {
-			detail = fmt.Sprintf("%d files", len(artifact.Files))
+			detail = fmt.Sprintf("v%d, %d files", artifact.Version, len(artifact.Files))
 		}
 		if artifact.Owner != "" {
 			detail += " (" + artifact.Owner + ")"
@@ -409,19 +469,44 @@ func comments(args []string) error {
 	flags := flag.NewFlagSet("comments", flag.ExitOnError)
 	all := flags.Bool("all", false, "include resolved threads")
 	asJSON := flags.Bool("json", false, "print JSON")
-	positional := parseArgs(flags, args, 2)
-	if positional[0] != "list" {
+	text := flags.String("m", "", "the comment's text")
+	want := map[string]int{"list": 1, "reply": 2, "resolve": 2}
+	if len(args) == 0 || want[args[0]] == 0 {
 		flags.Usage()
 		os.Exit(2)
 	}
+	action := args[0]
+	positional := parseArgs(flags, args[1:], want[action])
 	name, err := backend()
 	if err != nil {
 		return err
 	}
-	if name != "claude" {
-		return errNotSupported("artifact comments")
+	if name == "claude" {
+		if action != "list" {
+			return errNotSupported("artifact comments " + action)
+		}
+		return claudeCommentsList(positional[0], *all, *asJSON)
 	}
-	return claudeCommentsList(positional[1], *all, *asJSON)
+	id, err := s3ID(positional[0])
+	if err != nil {
+		return err
+	}
+	if action == "list" {
+		var state artifactState
+		if err := s3Call(http.MethodGet, "/"+id, nil, &state); err != nil {
+			return err
+		}
+		return printThreads(state.Threads, *all, *asJSON)
+	}
+	if action == "reply" && strings.TrimSpace(*text) == "" {
+		return errors.New("comments reply needs -m TEXT")
+	}
+	action = map[string]string{"reply": "comments", "resolve": "resolve"}[action]
+	var changed thread
+	if err := s3Call(http.MethodPost, "/"+id+"/threads/"+url.PathEscape(positional[1])+"/"+action, map[string]string{"text": *text}, &changed); err != nil {
+		return err
+	}
+	return printThreads([]thread{changed}, true, *asJSON)
 }
 
 func watch(args []string) error {
@@ -435,15 +520,32 @@ func watch(args []string) error {
 	if err != nil {
 		return err
 	}
-	if name != "claude" {
-		return errNotSupported("artifact watch")
-	}
 	if *interval <= 0 || *count < 0 {
 		return errors.New("-interval must be positive and -count not negative")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	return claudeWatch(ctx, id, time.Duration(*interval*float64(time.Second)), *count, !*noComments, *asJSON)
+	every := time.Duration(*interval * float64(time.Second))
+	if name == "claude" {
+		return claudeWatch(ctx, id, every, *count, !*noComments, *asJSON)
+	}
+	if id, err = s3ID(id); err != nil {
+		return err
+	}
+	_, publicURL, _ := s3URLs()
+	poll := func() (string, []thread, error) {
+		var state artifactState
+		err := s3Call(http.MethodGet, "/"+id, nil, &state)
+		if *noComments {
+			state.Threads = nil
+		}
+		return strconv.Itoa(state.Latest), state.Threads, err
+	}
+	fatal := func(err error) bool {
+		var apiErr *apiError
+		return errors.As(err, &apiErr) && apiErr.status/100 == 4
+	}
+	return watchLoop(ctx, publicURL+"/"+id+"/", poll, fatal, every, *count, *asJSON)
 }
 
 // s3List asks the upload server, which lists the bucket with its own key.
@@ -471,27 +573,31 @@ func s3List() ([]listedArtifact, error) {
 	return artifacts, nil
 }
 
-// s3Pull downloads an artifact's files from the public site.
-func s3Pull(value, dest string) error {
+// s3Pull downloads a version's files, the latest unless pick is set, through
+// the upload server.
+func s3Pull(value, dest string, pick int) error {
 	id, err := s3ID(value)
 	if err != nil {
 		return err
 	}
-	artifacts, err := s3List()
-	if err != nil {
+	var state artifactState
+	if err := s3Call(http.MethodGet, "/"+id, nil, &state); err != nil {
 		return err
 	}
-	index := slices.IndexFunc(artifacts, func(artifact listedArtifact) bool { return artifact.ID == id })
-	if index < 0 {
-		return fmt.Errorf("no artifact %s", id)
+	if pick == 0 {
+		pick = state.Latest
+	}
+	index := slices.IndexFunc(state.Versions, func(v version) bool { return v.N == pick })
+	if index < 0 || state.Versions[index].Expired {
+		return fmt.Errorf("%s has no version %d to pull", id, pick)
 	}
 	var keys []string
-	for _, file := range artifacts[index].Files {
+	for _, file := range state.Versions[index].Files {
 		keys = append(keys, file.Path)
 	}
-	base := strings.TrimSuffix(artifacts[index].URL, "/")
+	uploadURL, _, _ := s3URLs()
 	return pullFiles(dest, keys, func(key string) ([]byte, error) {
-		response, err := http.Get(base + "/" + escapePath(key))
+		response, err := http.Get(uploadURL + "/" + escapePath(fmt.Sprintf("%s/@%d/%s", id, pick, key)))
 		if err != nil {
 			return nil, err
 		}
@@ -501,217 +607,6 @@ func s3Pull(value, dest string) error {
 		}
 		return io.ReadAll(response.Body)
 	})
-}
-
-type server struct {
-	endpoint  *url.URL
-	bucket    string
-	region    string
-	accessKey string
-	secretKey string
-	token     string
-	maxSize   int64
-	client    *http.Client
-}
-
-func serve(args []string) error {
-	flags := flag.NewFlagSet("serve", flag.ExitOnError)
-	listen := flags.String("listen", "127.0.0.1:8095", "address to listen on")
-	endpoint := flags.String("endpoint", "http://127.0.0.1:9000", "S3 endpoint (path-style)")
-	bucket := flags.String("bucket", "artifacts", "bucket uploads are written to")
-	region := flags.String("region", "us-east-1", "S3 region requests are signed for")
-	accessKey := flags.String("access-key", "", "S3 access key")
-	secretKeyFile := flags.String("secret-key-file", "", "file holding the S3 secret key")
-	tokenFile := flags.String("token-file", "", "file holding the bearer token uploads must carry")
-	maxSize := flags.Int64("max-size", 256<<20, "largest accepted file, in bytes")
-	flags.Parse(args)
-
-	target, err := url.Parse(*endpoint)
-	if err != nil || target.Host == "" {
-		return fmt.Errorf("invalid -endpoint %q", *endpoint)
-	}
-	s := &server{
-		endpoint:  target,
-		bucket:    *bucket,
-		region:    *region,
-		accessKey: *accessKey,
-		maxSize:   *maxSize,
-		// Uploads go to a local S3 endpoint; never through a proxy from the environment.
-		client: &http.Client{Transport: &http.Transport{Proxy: nil}},
-	}
-	if s.secretKey, err = readSecret(*secretKeyFile); err != nil {
-		return err
-	}
-	if s.token, err = readSecret(*tokenFile); err != nil {
-		return err
-	}
-	if s.accessKey == "" {
-		return errors.New("-access-key is required")
-	}
-	log.Printf("accepting uploads for bucket %s on %s", s.bucket, *listen)
-	return http.ListenAndServe(*listen, s)
-}
-
-func readSecret(file string) (string, error) {
-	if file == "" {
-		return "", errors.New("-secret-key-file and -token-file are required")
-	}
-	data, err := os.ReadFile(file)
-	if err != nil {
-		return "", err
-	}
-	secret := strings.TrimSpace(string(data))
-	if secret == "" {
-		return "", fmt.Errorf("%s is empty", file)
-	}
-	return secret, nil
-}
-
-func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPut && !(r.Method == http.MethodGet && r.URL.Path == "/") {
-		w.Header().Set("Allow", http.MethodPut)
-		http.Error(w, "only PUT, and GET / to list, are supported", http.StatusMethodNotAllowed)
-		return
-	}
-	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || subtle.ConstantTimeCompare([]byte(token), []byte(s.token)) != 1 {
-		http.Error(w, "invalid or missing bearer token", http.StatusUnauthorized)
-		return
-	}
-	if r.Method == http.MethodGet {
-		s.list(w, r)
-		return
-	}
-	key := strings.TrimPrefix(r.URL.Path, "/")
-	if !validKey(key) {
-		http.Error(w, "invalid path", http.StatusBadRequest)
-		return
-	}
-	if r.ContentLength < 0 {
-		http.Error(w, "Content-Length is required", http.StatusLengthRequired)
-		return
-	}
-	if r.ContentLength > s.maxSize {
-		http.Error(w, fmt.Sprintf("file is larger than %d bytes", s.maxSize), http.StatusRequestEntityTooLarge)
-		return
-	}
-	contentType := mime.TypeByExtension(path.Ext(key))
-	if contentType == "" {
-		contentType = r.Header.Get("Content-Type")
-	}
-	if contentType == "" {
-		contentType = "application/octet-stream"
-	}
-
-	target := *s.endpoint
-	target.Path = "/" + s.bucket + "/" + key
-	target.RawPath = "/" + escapePath(s.bucket+"/"+key)
-	request, err := http.NewRequestWithContext(r.Context(), http.MethodPut, target.String(), r.Body)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	request.ContentLength = r.ContentLength
-	if r.ContentLength == 0 {
-		request.Body = http.NoBody
-	}
-	request.Header.Set("Content-Type", contentType)
-	request.Header.Set("X-Amz-Content-Sha256", "UNSIGNED-PAYLOAD")
-	sign(request, s.accessKey, s.secretKey, s.region, time.Now())
-
-	response, err := s.client.Do(request)
-	if err != nil {
-		log.Printf("PUT %s: %v", key, err)
-		http.Error(w, "storage unavailable", http.StatusBadGateway)
-		return
-	}
-	defer response.Body.Close()
-	if response.StatusCode/100 != 2 {
-		message, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-		log.Printf("PUT %s: storage answered %s: %s", key, response.Status, message)
-		http.Error(w, "storage rejected the upload: "+response.Status, http.StatusBadGateway)
-		return
-	}
-	log.Printf("stored %s (%d bytes)", key, r.ContentLength)
-	w.WriteHeader(http.StatusCreated)
-}
-
-// list answers every artifact in the bucket, its objects grouped by the ID
-// their key starts with, most recently updated first. Only the upload
-// server's key may list the bucket; anonymous listing stays disabled.
-func (s *server) list(w http.ResponseWriter, r *http.Request) {
-	byID := map[string]*listedArtifact{}
-	continuation := ""
-	for {
-		query := url.Values{"list-type": {"2"}}
-		if continuation != "" {
-			query.Set("continuation-token", continuation)
-		}
-		target := *s.endpoint
-		target.Path = "/" + s.bucket
-		// SigV4 signs the query with spaces as %20.
-		target.RawQuery = strings.ReplaceAll(query.Encode(), "+", "%20")
-		request, err := http.NewRequestWithContext(r.Context(), http.MethodGet, target.String(), nil)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		request.Header.Set("X-Amz-Content-Sha256", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
-		sign(request, s.accessKey, s.secretKey, s.region, time.Now())
-		response, err := s.client.Do(request)
-		if err != nil {
-			log.Printf("list: %v", err)
-			http.Error(w, "storage unavailable", http.StatusBadGateway)
-			return
-		}
-		var page struct {
-			Contents []struct {
-				Key          string
-				Size         int64
-				LastModified string
-			}
-			IsTruncated           bool
-			NextContinuationToken string
-		}
-		if response.StatusCode != http.StatusOK {
-			message, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-			response.Body.Close()
-			log.Printf("list: storage answered %s: %s", response.Status, message)
-			http.Error(w, "storage refused the listing: "+response.Status, http.StatusBadGateway)
-			return
-		}
-		err = xml.NewDecoder(response.Body).Decode(&page)
-		response.Body.Close()
-		if err != nil {
-			log.Printf("list: %v", err)
-			http.Error(w, "storage answered an unreadable listing", http.StatusBadGateway)
-			return
-		}
-		for _, object := range page.Contents {
-			if !validKey(object.Key) {
-				continue
-			}
-			id, file, _ := strings.Cut(object.Key, "/")
-			artifact := byID[id]
-			if artifact == nil {
-				artifact = &listedArtifact{ID: id}
-				byID[id] = artifact
-			}
-			artifact.Files = append(artifact.Files, listedFile{Path: file, Size: object.Size, Modified: object.LastModified})
-			artifact.Updated = max(artifact.Updated, object.LastModified)
-		}
-		if !page.IsTruncated || page.NextContinuationToken == "" {
-			break
-		}
-		continuation = page.NextContinuationToken
-	}
-	artifacts := []listedArtifact{}
-	for _, artifact := range byID {
-		artifacts = append(artifacts, *artifact)
-	}
-	slices.SortFunc(artifacts, func(a, b listedArtifact) int { return strings.Compare(b.Updated, a.Updated) })
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(artifacts)
 }
 
 // validKey accepts slash-separated object keys without empty, "." or ".." segments.

@@ -16,7 +16,7 @@ artifact publish ./report
 # be an HTML page.
 artifact publish ./summary.html
 
-# Update an artifact in place and keep its URL: pass its ID or URL.
+# Publish a new version of an artifact and keep its URL: pass its ID or URL.
 artifact publish -id https://.../report-1a2b3c4d/ ./report
 
 # Artifacts from every machine (on claude: yours and ones shared with you).
@@ -24,14 +24,19 @@ artifact list
 artifact list -json
 
 # Download the original files, keeping directories. DEST must be new or empty.
-artifact pull <id-or-url> ./dest
+# s3 only: -version N pulls an older version.
+artifact pull [-version N] <id-or-url> ./dest
 
-# claude only: comment threads (open ones; -all adds resolved ones), with
-# author, text, time, thread ID and what each is attached to.
+# Comment threads (open ones; -all adds resolved ones), with author, text,
+# time, thread ID and what each is attached to.
 artifact comments list <id-or-url> [-all] [-json]
 
-# claude only: print new versions, comments (and whether they were sent to
-# Claude) and resolved threads as they happen. -count N exits after N events;
+# s3 only: reply to a thread, or resolve it with an optional last comment.
+artifact comments reply <id-or-url> <thread> -m "Fixed in v3"
+artifact comments resolve <id-or-url> <thread> [-m "Done"]
+
+# Print new versions, comments (and whether they were sent to the agent)
+# and resolved threads as they happen. -count N exits after N events;
 # -no-comments watches versions only; -json prints one object per line.
 artifact watch <id-or-url> [-interval 30] [-count N] [-no-comments] [-json]
 ```
@@ -49,6 +54,8 @@ Diagnostics go to stderr.
   publish without it to start a new artifact.
 - `watch` only reports. It never pulls, republishes, replies or starts
   anything; act on events only as the user asks.
+- Reply to or resolve a thread only when it was sent to the agent
+  (`sent_to_claude`) or the user asks you to.
 
 ## Design
 
@@ -74,13 +81,18 @@ minimalist, function first.
 ## s3
 
 - The CLI holds no credentials. Never look for or ask for an upload token.
-- Files are deleted about six months after they were last published;
+- Every publish is a new version; the URL shows the latest, with a toolbar
+  to switch versions and comment. Threads record the version they were
+  started on (`version`) and what they point at (`anchor`: a `quote` of
+  selected text, or an element `selector` with a `pin` position in it).
+- Each version's files are deleted about six months after it was published;
   republishing with `-id` keeps an artifact longer. Don't use artifacts as
   permanent storage.
-- `comments` and `watch` fail with "not supported".
 
 ## claude
 
+- `comments reply`, `comments resolve` and `pull -version` fail with "not
+  supported"; reply in the artifact's page instead.
 - A directory needs a top-level `index.html`. Claude serves only common web
   file types (HTML, CSS, JS, JSON, text, images, fonts, audio, video, PDF,
   WASM), at most 255 files and 15 MB per publish; the CLI names the file
