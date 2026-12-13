@@ -51,8 +51,8 @@ linked directory remain accessible through that link. Preview changes with
 
 ## Imported tstack skills
 
-Imported from [t3dotgg/tstack](https://github.com/t3dotgg/tstack/tree/11e37a74d0a6868c121cd0910ab2b3bd9873b92a/skills), with the [MIT license](../agents/skills/LICENSE.tstack) included:
+Imported from [t3dotgg/tstack](https://github.com/t3dotgg/tstack/tree/1b7c50ecfdd85154180fa0282a75a7f635ea451e/skills), with the [MIT license](../agents/skills/LICENSE.tstack) included:
 
-All nine are ordinary skills in `agents/skills/`: `babysit-pr`,
+All ten are ordinary skills in `agents/skills/`: `babysit-pr`, `catch-up`,
 `council`, `file-pr`, `full-send`, `full-stop`, `leaving-pr-comments`, `modernize`,
 `sol-loop`, and `takeover`.
