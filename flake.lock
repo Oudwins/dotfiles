@@ -597,11 +597,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796826879,
-        "narHash": "sha256-IdMsnmuJWPV89dXpJ065nuYnkLc9eB9Fc854epB7LvI=",
+        "lastModified": 1797184000,
+        "narHash": "sha256-elKgA5qcMVaJVTAbJ+jZ3S0HGmUHUL1J4x0V26rMvMc=",
         "ref": "refs/heads/master",
-        "rev": "fe725cc35ce78b37393eb6f0db2021d59a00463b",
-        "revCount": 39,
+        "rev": "f928da4791a5cabb3a09d2118629c75b92bcdc40",
+        "revCount": 41,
         "type": "git",
         "url": "ssh://git@github.com/Oudwins/nix-secrets.git"
       },
