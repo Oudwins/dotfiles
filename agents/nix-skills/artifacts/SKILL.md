@@ -85,6 +85,10 @@ minimalist, function first.
   to switch versions and comment. Threads record the version they were
   started on (`version`) and what they point at (`anchor`: a `quote` of
   selected text, or an element `selector` with a `pin` position in it).
+- The site's front page is a searchable gallery of every artifact. An
+  artifact's title there is its page's `<title>`, a Markdown file's first
+  `# heading`, or else its file or directory name, so give pages a real
+  `<title>`.
 - Each version's files are deleted about six months after it was published;
   republishing with `-id` keeps an artifact longer. Don't use artifacts as
   permanent storage.

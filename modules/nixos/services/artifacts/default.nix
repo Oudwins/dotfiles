@@ -1,12 +1,14 @@
 # Files agents publish with `artifact publish` (pkgs/artifact), with versions
 # and comment threads, served by `artifact serve` and a RustFS bucket on two sites:
 #
-#   - artifacts.<location>.<domain>: an artifact's URL, /<id>/<path>, is a
-#     wrapper page with a toolbar to switch versions and comment, around an
-#     iframe of the raw site. /_upload/ is the upload server, behind the bearer
-#     token Agent Vault's router adds for agents on this or any other machine
-#     (roles/agents.nix, agents.artifacts). /_api/ is the toolbar's, behind the
-#     viewer's Tailscale login (tailscale-nginx-auth).
+#   - artifacts.<location>.<domain>: / is a gallery of every artifact, to search
+#     and filter. An artifact's URL, /<id>/<path>, is a wrapper page with a
+#     toolbar to switch versions and comment, around an iframe of the raw site.
+#     /_upload/ is the upload server, behind the bearer token Agent Vault's
+#     router adds for agents on this or any other machine (roles/agents.nix,
+#     agents.artifacts); it names each version's publisher from the Tailscale
+#     identity of the machine it came from. /_api/ is the gallery's and the
+#     toolbar's, behind the viewer's Tailscale login (tailscale-nginx-auth).
 #   - artifacts-raw.<location>.<domain>: each version's files, read-only from
 #     the bucket at /<id>/@<n>/<path>, with a script added to HTML pages that
 #     anchors comments. It's another origin, so an artifact's own scripts can't
@@ -195,15 +197,20 @@ in
     services.nginx.virtualHosts.${host} = {
       useACMEHost = site;
       addSSL = true;
-      locations."= /".return = "404";
+      # The gallery; its list comes from /_api/.
+      locations."= /" = {
+        proxyPass = "${upload}/_index";
+        extraConfig = "limit_except GET { deny all; }";
+      };
       # Artifact IDs can't start with "_", so this never shadows one. Bodies
       # stream to the upload server, which rejects a missing token before
-      # reading them.
+      # reading them, and asks tailscaled who the client's address is.
       locations."/_upload/" = {
         proxyPass = "${upload}/_upload/";
         extraConfig = ''
           client_max_body_size ${toString maxSize};
           proxy_request_buffering off;
+          proxy_set_header X-Real-IP $remote_addr;
         '';
       };
       # The toolbar's API. auth_request asks tailscale-nginx-auth who the
@@ -212,7 +219,8 @@ in
         proxyPass = "${upload}/_api/";
         extraConfig = ''
           auth_request /_auth;
-          auth_request_set $artifacts_login $upstream_http_tailscale_login;
+          # The full login (ada@example.com), which versions' owners use too.
+          auth_request_set $artifacts_login $upstream_http_tailscale_user;
           proxy_set_header X-Webauth-Login $artifacts_login;
         '';
       };
