@@ -3,8 +3,11 @@
 //   - /_upload/… (Agent Vault adds the bearer token it checks): agents reserve,
 //     upload and commit versions, list and pull artifacts, and reply to or
 //     resolve comment threads.
-//   - /_api/… (nginx's auth_request adds the viewer's Tailscale login as
-//     X-Webauth-Login): the toolbar reads versions and threads, and comments.
+//   - /_api/… (nginx's auth_request adds the viewer's Tailscale login, such as
+//     ada@example.com, as X-Webauth-Login): the index page lists artifacts; the
+//     toolbar reads
+//     versions and threads, and comments.
+//   - /_index: the index page, the site's front page.
 //   - /_view/…: the wrapper page, the toolbar around an iframe of the raw site.
 //   - /_latest/… and /_bridge.js: for the raw site, a redirect to an
 //     artifact's latest version and the script nginx adds to its HTML pages.
@@ -18,6 +21,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	_ "embed"
@@ -27,6 +31,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"html"
 	"html/template"
 	"io"
 	"io/fs"
@@ -34,15 +39,18 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 //go:embed web/wrapper.html
@@ -52,6 +60,11 @@ var wrapperHTML string
 var bridgeJS string
 
 var wrapperPage = template.Must(template.New("wrapper").Parse(wrapperHTML))
+
+//go:embed web/index.html
+var indexHTML string
+
+var indexPage = template.Must(template.New("index").Parse(indexHTML))
 
 type server struct {
 	endpoint  *url.URL
@@ -68,6 +81,8 @@ type server struct {
 	rawHost string
 	// How long the bucket keeps a version's files.
 	expire time.Duration
+	// tailscaled's LocalAPI, which names who publishes.
+	tailscale *http.Client
 	// Serialises changes to state files.
 	mu sync.Mutex
 }
@@ -77,6 +92,23 @@ type version struct {
 	At      string       `json:"at"`
 	Files   []listedFile `json:"files"`
 	Expired bool         `json:"expired,omitempty"`
+	// Who published it and from which machine, from Tailscale: the login the
+	// viewer's X-Webauth-Login is compared with, and the machine's name.
+	Owner   string `json:"owner,omitempty"`
+	Machine string `json:"machine,omitempty"`
+	// Worked out from the files at commit, for the index page.
+	description
+}
+
+// description is what the index shows of a version.
+type description struct {
+	// The file the artifact's URL opens.
+	Entry string `json:"entry,omitempty"`
+	// site, media, doc, data or file.
+	Kind  string `json:"kind,omitempty"`
+	Title string `json:"title,omitempty"`
+	// A doc's or data file's first lines.
+	Excerpt string `json:"excerpt,omitempty"`
 }
 
 type artifactState struct {
@@ -114,6 +146,7 @@ func serve(args []string) error {
 	publicURL := flags.String("public-url", "", "URL of the artifacts site, where the toolbar runs")
 	rawURL := flags.String("raw-url", "", "URL of the site serving artifact files")
 	expireDays := flags.Int("expire-days", 180, "days the bucket keeps a version's files")
+	tailscaleSocket := flags.String("tailscale-socket", "/run/tailscale/tailscaled.sock", "tailscaled's socket, to name who publishes")
 	flags.Parse(args)
 
 	target, err := url.Parse(*endpoint)
@@ -129,7 +162,8 @@ func serve(args []string) error {
 		stateDir:  *stateDir,
 		expire:    time.Duration(*expireDays) * 24 * time.Hour,
 		// Uploads go to a local S3 endpoint; never through a proxy from the environment.
-		client: &http.Client{Transport: &http.Transport{Proxy: nil}},
+		client:    &http.Client{Transport: &http.Transport{Proxy: nil}},
+		tailscale: unixClient(*tailscaleSocket),
 	}
 	for flagValue, host := range map[string]*string{*publicURL: &s.appHost, *rawURL: &s.rawHost} {
 		parsed, err := url.Parse(flagValue)
@@ -181,6 +215,11 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch p := r.URL.Path; {
 	case strings.HasPrefix(p, "/_api/"):
 		err = s.serveAPI(w, r, strings.TrimPrefix(p, "/_api/"))
+	case p == "/_index":
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Cache-Control", "no-cache")
+		err = indexPage.Execute(w, map[string]any{"rawHost": s.rawHost})
 	case strings.HasPrefix(p, "/_view/"):
 		err = s.serveView(w, r, strings.TrimPrefix(p, "/_view/"))
 	case strings.HasPrefix(p, "/_latest/"):
@@ -211,7 +250,7 @@ func (s *server) serveAgent(w http.ResponseWriter, r *http.Request, rest string)
 		return errStatus(http.StatusUnauthorized, "invalid or missing bearer token")
 	}
 	if rest == "" && r.Method == http.MethodGet {
-		return s.list(w)
+		return s.list(w, r)
 	}
 	id, tail, _ := strings.Cut(rest, "/")
 	if !validID.MatchString(id) {
@@ -263,6 +302,10 @@ func (s *server) serveAPI(w http.ResponseWriter, r *http.Request, rest string) e
 	login := r.Header.Get("X-Webauth-Login")
 	if login == "" {
 		return errStatus(http.StatusUnauthorized, "comments need a Tailscale login")
+	}
+	// The index page's list of artifacts.
+	if rest == "" && r.Method == http.MethodGet {
+		return s.list(w, r)
 	}
 	id, tail, _ := strings.Cut(rest, "/")
 	if !validID.MatchString(id) {
@@ -436,6 +479,13 @@ func (s *server) commit(w http.ResponseWriter, r *http.Request, id string, n int
 	if err != nil {
 		return err
 	}
+	// Without the entry's start, listing describes the version again later.
+	described, err := s.describe(r, id, n, files)
+	if err != nil {
+		log.Printf("describe %s v%d: %v", id, n, err)
+		described = description{}
+	}
+	owner, machine := s.publisher(r)
 	_, err = s.update(id, false, func(state *artifactState) error {
 		base, ok := state.Pending[n]
 		if !ok {
@@ -447,7 +497,7 @@ func (s *server) commit(w http.ResponseWriter, r *http.Request, id string, n int
 		if len(files) == 0 {
 			return errStatus(http.StatusBadRequest, "version %d of %s has no files", n, id)
 		}
-		state.Versions = append(state.Versions, version{N: n, At: timestamp(), Files: files})
+		state.Versions = append(state.Versions, version{N: n, At: timestamp(), Files: files, Owner: owner, Machine: machine, description: described})
 		state.Latest = n
 		delete(state.Pending, n)
 		return nil
@@ -597,8 +647,9 @@ func (s *server) listObjects(r *http.Request, prefix string) ([]listedFile, erro
 }
 
 // list answers every artifact whose latest version hasn't expired, with that
-// version's files, most recently published first.
-func (s *server) list(w http.ResponseWriter) error {
+// version's files and description and its open threads, most recently
+// published first.
+func (s *server) list(w http.ResponseWriter, r *http.Request) error {
 	entries, err := os.ReadDir(s.stateDir)
 	if err != nil {
 		return err
@@ -618,7 +669,39 @@ func (s *server) list(w http.ResponseWriter) error {
 			continue
 		}
 		latest := state.Versions[len(state.Versions)-1]
-		artifacts = append(artifacts, listedArtifact{ID: id, Updated: latest.At, Version: latest.N, Files: latest.Files})
+		// Versions published before descriptions get theirs once.
+		if latest.Kind == "" {
+			described, err := s.describe(r, id, latest.N, latest.Files)
+			latest.description = described
+			if err == nil {
+				_, err = s.update(id, false, func(saved *artifactState) error {
+					for index := range saved.Versions {
+						if saved.Versions[index].N == latest.N {
+							saved.Versions[index].description = described
+						}
+					}
+					return nil
+				})
+			}
+			if err != nil {
+				log.Printf("describe %s v%d: %v", id, latest.N, err)
+			}
+		}
+		threads := threadCounts{}
+		for _, t := range state.Threads {
+			if !t.Resolved {
+				threads.Open++
+				if t.SentToClaude {
+					threads.ToAgent++
+				}
+			}
+		}
+		at, _ := time.Parse(time.RFC3339, latest.At)
+		artifacts = append(artifacts, listedArtifact{
+			ID: id, Title: latest.Title, Updated: latest.At, Owner: latest.Owner, Machine: latest.Machine, Version: latest.N, Files: latest.Files,
+			Kind: latest.Kind, Entry: latest.Entry, Excerpt: latest.Excerpt,
+			Expires: at.Add(s.expire).UTC().Format(time.RFC3339), Threads: &threads,
+		})
 	}
 	slices.SortFunc(artifacts, func(a, b listedArtifact) int { return strings.Compare(b.Updated, a.Updated) })
 	return writeJSON(w, artifacts)
@@ -706,4 +789,170 @@ func randomHex(size int) string {
 	data := make([]byte, size)
 	rand.Read(data)
 	return hex.EncodeToString(data)
+}
+
+var titleTag = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+
+// File types by kind, as path.Ext gives them, lowercased.
+var (
+	mediaTypes = []string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".mp4", ".webm", ".mov"}
+	docTypes   = []string{".md", ".markdown", ".txt", ".pdf"}
+	dataTypes  = []string{".json", ".ndjson", ".csv", ".tsv"}
+)
+
+// describe works out a version's description from its files: the entry its
+// URL opens and its kind, then, from the start of the entry, its title and a
+// doc's or data file's first lines. The error is from reading the entry; the
+// description is still usable, with a title made from the file name or ID.
+func (s *server) describe(r *http.Request, id string, n int, files []listedFile) (description, error) {
+	ext := func(file string) string { return strings.ToLower(path.Ext(file)) }
+	all := func(types []string) bool {
+		return !slices.ContainsFunc(files, func(f listedFile) bool { return !slices.Contains(types, ext(f.Path)) })
+	}
+	described := description{Kind: "file"}
+	if len(files) > 0 {
+		described.Entry = files[0].Path
+	}
+	switch {
+	case slices.ContainsFunc(files, func(f listedFile) bool { return f.Path == "index.html" }):
+		described.Kind, described.Entry = "site", "index.html"
+	case len(files) == 1 && slices.Contains([]string{".html", ".htm"}, ext(described.Entry)):
+		described.Kind = "site"
+	case all(mediaTypes):
+		described.Kind = "media"
+	case len(files) == 1 && all(docTypes):
+		described.Kind = "doc"
+	case all(dataTypes):
+		described.Kind = "data"
+	}
+	// A lone file is named after itself, anything else after its ID's words.
+	described.Title = strings.ReplaceAll(id[:len(id)-len("-0123abcd")], "-", " ")
+	if len(files) == 1 {
+		described.Title = printable(path.Base(described.Entry), "")
+	}
+	markdown := slices.Contains([]string{".md", ".markdown"}, ext(described.Entry))
+	if described.Kind != "site" && !markdown && !slices.Contains(append([]string{".txt"}, dataTypes...), ext(described.Entry)) {
+		return described, nil
+	}
+	start, err := s.head(r, fmt.Sprintf("%s/@%d/%s", id, n, described.Entry))
+	if err != nil {
+		return described, err
+	}
+	title := ""
+	if match := titleTag.FindStringSubmatch(start); described.Kind == "site" && match != nil {
+		title = html.UnescapeString(match[1])
+	}
+	if markdown {
+		for line := range strings.Lines(start) {
+			if heading, ok := strings.CutPrefix(line, "# "); ok {
+				title = heading
+				break
+			}
+		}
+	}
+	if title = strings.Join(strings.Fields(title), " "); title != "" {
+		described.Title = printable(strings.ToValidUTF8(title[:min(len(title), 200)], ""), "")
+	}
+	if described.Kind == "doc" || described.Kind == "data" {
+		lines := slices.Collect(strings.Lines(start))
+		excerpt := strings.Join(lines[:min(len(lines), 8)], "")
+		described.Excerpt = printable(strings.ToValidUTF8(excerpt[:min(len(excerpt), 400)], ""), "\n\t")
+	}
+	return described, nil
+}
+
+// printable drops control and format characters except those in keep: escape
+// sequences would reach the terminal of whoever runs `artifact list`, and
+// bidirectional overrides make a title read differently than it is.
+func printable(text, keep string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) || strings.ContainsRune(keep, r) {
+			return r
+		}
+		return -1
+	}, text)
+}
+
+// head reads the first 64 KB of a file in the bucket.
+func (s *server) head(r *http.Request, key string) (string, error) {
+	request, err := s.storageRequest(r, http.MethodGet, key, "", nil)
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	request = request.WithContext(ctx)
+	request.Header.Set("X-Amz-Content-Sha256", emptySHA256)
+	sign(request, s.accessKey, s.secretKey, s.region, time.Now())
+	response, err := s.client.Do(request)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("storage answered %s for %s", response.Status, key)
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, 64<<10))
+	return string(data), err
+}
+
+// publisher names who sent r and from which machine, from tailscaled: the
+// owner of the node at the address nginx saw (X-Real-IP, which it sets), or of
+// this machine for loopback, where agents on it connect from. Both are empty
+// when Tailscale can't say.
+func (s *server) publisher(r *http.Request) (login, machine string) {
+	addr, err := netip.ParseAddr(r.Header.Get("X-Real-IP"))
+	if err != nil {
+		return "", ""
+	}
+	if addr.IsLoopback() {
+		var status struct {
+			Self struct {
+				DNSName string
+				UserID  int64
+			}
+			User map[string]struct{ LoginName string }
+		}
+		err = s.localAPI(r, "status?peers=false", &status)
+		login, machine = status.User[strconv.FormatInt(status.Self.UserID, 10)].LoginName, status.Self.DNSName
+	} else {
+		var whois struct {
+			Node        struct{ Name string }
+			UserProfile struct{ LoginName string }
+		}
+		err = s.localAPI(r, "whois?addr="+url.QueryEscape(netip.AddrPortFrom(addr, 1).String()), &whois)
+		login, machine = whois.UserProfile.LoginName, whois.Node.Name
+	}
+	// The machine's MagicDNS name, without the tailnet's domain.
+	machine, _, _ = strings.Cut(machine, ".")
+	if err != nil || login == "" || machine == "" {
+		log.Printf("no Tailscale identity for %s: %v", addr, err)
+		return "", ""
+	}
+	return login, machine
+}
+
+func (s *server) localAPI(r *http.Request, query string, value any) error {
+	request, err := http.NewRequestWithContext(r.Context(), http.MethodGet, "http://local-tailscaled.sock/localapi/v0/"+query, nil)
+	if err != nil {
+		return err
+	}
+	response, err := s.tailscale.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("tailscaled answered %s", response.Status)
+	}
+	return json.NewDecoder(response.Body).Decode(value)
+}
+
+// unixClient makes HTTP requests over a Unix socket, whatever their URL's host.
+func unixClient(socket string) *http.Client {
+	return &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+		},
+	}}
 }

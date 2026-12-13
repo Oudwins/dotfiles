@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -532,19 +533,48 @@ func fakeS3(t *testing.T) *httptest.Server {
 	return server
 }
 
-// s3Site runs the upload server against fakeS3 behind a stand-in for Agent
-// Vault's router, which adds the token, and points the CLI at them.
+// fakeTailscaled answers tailscaled's LocalAPI: 100.64.0.2 is ada's laptop,
+// no other address is on the tailnet, and this machine is ada's server.
+func fakeTailscaled(t *testing.T) string {
+	socket := filepath.Join(t.TempDir(), "tailscaled.sock")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/localapi/v0/whois" && r.URL.Query().Get("addr") == "100.64.0.2:1":
+			io.WriteString(w, `{"Node":{"Name":"laptop.example.ts.net."},"UserProfile":{"LoginName":"ada@example.com"}}`)
+		case r.URL.Path == "/localapi/v0/status":
+			io.WriteString(w, `{"Self":{"DNSName":"server.example.ts.net.","UserID":7},"User":{"7":{"LoginName":"ada@example.com"}}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	server.Listener = listener
+	server.Start()
+	t.Cleanup(server.Close)
+	return socket
+}
+
+// realIP is the address the site's nginx sees publishes come from.
+var realIP = "100.64.0.2"
+
+// s3Site runs the upload server against fakeS3 and fakeTailscaled behind a
+// stand-in for Agent Vault's router and the site's nginx, which add the token
+// and the client's address, and points the CLI at them.
 func s3Site(t *testing.T) *httptest.Server {
 	endpoint, _ := url.Parse(fakeS3(t).URL)
 	upload := httptest.NewServer(&server{endpoint: endpoint, bucket: "artifacts", region: "us-east-1", accessKey: "key", secretKey: "secret",
 		token: "tok", maxSize: 1 << 20, client: http.DefaultClient, stateDir: t.TempDir(),
-		appHost: "artifacts.r.test", rawHost: "artifacts-raw.r.test", expire: 180 * 24 * time.Hour})
+		appHost: "artifacts.r.test", rawHost: "artifacts-raw.r.test", expire: 180 * 24 * time.Hour, tailscale: unixClient(fakeTailscaled(t))})
 	t.Cleanup(upload.Close)
 	router := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		request, _ := http.NewRequest(r.Method, upload.URL+"/_upload"+r.URL.EscapedPath(), r.Body)
 		request.ContentLength = r.ContentLength
 		request.Header = r.Header.Clone()
 		request.Header.Set("Authorization", "Bearer tok")
+		request.Header.Set("X-Real-IP", realIP)
 		response, err := http.DefaultClient.Do(request)
 		if err != nil {
 			t.Error(err)
@@ -787,6 +817,91 @@ func TestS3Watch(t *testing.T) {
 	}
 	if err := watch([]string{"missing-0000aaaa", "-interval", "0.01"}); err == nil {
 		t.Fatal("watching a missing artifact")
+	}
+}
+
+func TestS3Index(t *testing.T) {
+	upload := s3Site(t)
+	publishDir := func(name string, files map[string]string) string {
+		root := filepath.Join(t.TempDir(), name)
+		writeFiles(t, root, files)
+		id, _ := s3ID(publishS3(t, root))
+		return id
+	}
+	site := publishDir("plan", map[string]string{"index.html": "<html><head><title>\n  Q3 &amp; plan </title></head>", "app.js": "x"})
+	docs := t.TempDir()
+	writeFiles(t, docs, map[string]string{"notes.md": "intro\n# Weekly\x1b]0;x\a sync\u202e\n- one\n- two\n"})
+	doc, _ := s3ID(publishS3(t, filepath.Join(docs, "notes.md")))
+	data := publishDir("bench", map[string]string{"results.json": `{"mb_s": 412}`, "runs.csv": "run\n1\n"})
+	media := publishDir("shots", map[string]string{"a.png": "png", "b.jpg": "jpg"})
+	// Off the tailnet nobody is named; from this machine (hermes's site), its owner.
+	realIP = "100.64.0.9"
+	file := publishDir("logs", map[string]string{"build.log": "ok", "test.log": "ok"})
+	realIP = "127.0.0.1"
+	local := publishDir("local", map[string]string{"page.html": "<p>no title</p>"})
+	realIP = "100.64.0.2"
+	toolbar(t, upload, "ada", "https://artifacts.r.test", site+"/threads", `{"version":1,"anchor":{},"text":"why?","to_agent":true}`)
+	toolbar(t, upload, "ada", "https://artifacts.r.test", site+"/threads", `{"version":1,"anchor":{},"text":"and?"}`)
+
+	// A version from before descriptions gets one when it's listed, saved once.
+	stateDir := upload.Config.Handler.(*server).stateDir
+	stateFile := filepath.Join(stateDir, data+".json")
+	saved, _ := os.ReadFile(stateFile)
+	var state artifactState
+	json.Unmarshal(saved, &state)
+	state.Versions[0].description = description{}
+	saved, _ = json.Marshal(state)
+	os.WriteFile(stateFile, saved, 0o600)
+
+	if status, _ := toolbar(t, upload, "", "", "", ""); status != http.StatusUnauthorized {
+		t.Fatalf("index list without a login: %d", status)
+	}
+	status, body := toolbar(t, upload, "ada", "", "", "")
+	var rows []listedArtifact
+	if err := json.Unmarshal([]byte(body), &rows); status != http.StatusOK || err != nil {
+		t.Fatalf("index list: %d %s", status, body)
+	}
+	byID := map[string]listedArtifact{}
+	for _, row := range rows {
+		byID[row.ID] = row
+	}
+	ada := "ada@example.com"
+	for id, want := range map[string]listedArtifact{
+		site: {Title: "Q3 & plan", Kind: "site", Entry: "index.html", Owner: ada, Machine: "laptop", Threads: &threadCounts{Open: 2, ToAgent: 1}},
+		// Control characters and bidirectional overrides are dropped.
+		doc:   {Title: "Weekly]0;x sync", Kind: "doc", Entry: "notes.md", Owner: ada, Machine: "laptop", Excerpt: "intro\n# Weekly]0;x sync\n- one\n- two\n"},
+		data:  {Title: "bench", Kind: "data", Entry: "results.json", Owner: ada, Machine: "laptop", Excerpt: `{"mb_s": 412}`},
+		media: {Title: "shots", Kind: "media", Entry: "a.png", Owner: ada, Machine: "laptop"},
+		file:  {Title: "logs", Kind: "file", Entry: "build.log"},
+		local: {Title: "page.html", Kind: "site", Entry: "page.html", Owner: ada, Machine: "server"},
+	} {
+		got := byID[id]
+		if want.Threads == nil {
+			want.Threads = &threadCounts{}
+		}
+		if got.Title != want.Title || got.Kind != want.Kind || got.Entry != want.Entry || got.Owner != want.Owner || got.Machine != want.Machine ||
+			got.Excerpt != want.Excerpt || got.Threads == nil || *got.Threads != *want.Threads {
+			t.Errorf("%s: got %+v %+v, want %+v %+v", id, got, got.Threads, want, want.Threads)
+		}
+		updated, _ := time.Parse(time.RFC3339, got.Updated)
+		if got.Expires != updated.Add(180*24*time.Hour).Format(time.RFC3339) {
+			t.Errorf("%s expires %s, updated %s", id, got.Expires, got.Updated)
+		}
+	}
+	saved, _ = os.ReadFile(stateFile)
+	if !strings.Contains(string(saved), `"kind": "data"`) {
+		t.Errorf("the derived description wasn't saved:\n%s", saved)
+	}
+
+	out, err := captureStdout(t, func() error { return list(nil) })
+	if err != nil || !strings.Contains(out, "Q3 & plan  v1, 2 files (ada@example.com on laptop)") {
+		t.Fatalf("list: %v\n%s", err, out)
+	}
+
+	response, _ := http.Get(upload.URL + "/_index")
+	page, _ := io.ReadAll(response.Body)
+	if response.StatusCode != http.StatusOK || !strings.Contains(string(page), `"rawHost":"artifacts-raw.r.test"`) || response.Header.Get("X-Frame-Options") != "DENY" {
+		t.Fatalf("index page: %s\n%.300s", response.Status, page)
 	}
 }
 

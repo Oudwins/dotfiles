@@ -56,6 +56,8 @@ in
       # The upload server enforces the size limit.
       extraConfig = ''
         include ${config.sops.templates."hermes-artifacts-auth.conf".path};
+        # Loopback: the upload server names this machine as the publisher.
+        proxy_set_header X-Real-IP $remote_addr;
         client_max_body_size 0;
         proxy_request_buffering off;
       '';

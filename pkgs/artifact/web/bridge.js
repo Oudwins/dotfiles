@@ -283,7 +283,12 @@
 
   window.addEventListener("resize", redraw);
   window.addEventListener("load", redraw);
-  new ResizeObserver(redraw).observe(document.body);
-  new MutationObserver(redraw).observe(document.body, { childList: true, subtree: true, characterData: true });
-  send({ type: "ready", id, version: Number(version), path });
+  // On a page with nothing in its body, this script lands in <head>, before there is one.
+  const start = () => {
+    new ResizeObserver(redraw).observe(document.body);
+    new MutationObserver(redraw).observe(document.body, { childList: true, subtree: true, characterData: true });
+    send({ type: "ready", id, version: Number(version), path });
+  };
+  if (document.body) start();
+  else document.addEventListener("DOMContentLoaded", start);
 })();

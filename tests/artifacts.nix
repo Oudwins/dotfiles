@@ -3,7 +3,8 @@
 # versions to the site's /_upload/ through a stand-in for Agent Vault's router
 # (an nginx location adding the token), `artifact list`, `pull` and `comments`
 # reading through it, and headless Chromium commenting on an artifact in the
-# toolbar as a Tailscale user (a stand-in for tailscale-nginx-auth). Run from
+# toolbar and browsing the gallery as a Tailscale user (stand-ins for
+# tailscale-nginx-auth and tailscaled name people and machines). Run from
 # the repo root; the screenshots land in result/shots:
 #
 #   nix build -L --impure --expr 'import ./tests/artifacts.nix { }'
@@ -66,7 +67,8 @@ let
                 self.end_headers()
                 return
             self.send_response(204)
-            self.send_header("Tailscale-Login", "ada@example.com")
+            self.send_header("Tailscale-Login", "ada")
+            self.send_header("Tailscale-User", "ada@example.com")
             self.end_headers()
 
         def log_message(self, *args):
@@ -79,6 +81,44 @@ let
 
 
     server = Server("", Auth, bind_and_activate=False)
+    server.socket = socket.socket(fileno=3)
+    server.serve_forever()
+  '';
+  # Answers tailscaled's LocalAPI like it: this machine is ada's rizos, and
+  # any other address is bob's laptop.
+  fakeTailscaled = pkgs.writers.writePython3Bin "fake-tailscaled" { } ''
+    import http.server
+    import json
+    import socket
+
+    ANSWERS = {
+        "/localapi/v0/status": {
+            "Self": {"DNSName": "rizos.test.ts.net.", "UserID": 1},
+            "User": {"1": {"LoginName": "ada@example.com"}},
+        },
+        "/localapi/v0/whois": {
+            "Node": {"Name": "laptop.test.ts.net."},
+            "UserProfile": {"LoginName": "bob@example.com"},
+        },
+    }
+
+
+    class LocalAPI(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            answer = ANSWERS.get(self.path.split("?")[0])
+            self.send_response(200 if answer else 404)
+            self.end_headers()
+            self.wfile.write(json.dumps(answer).encode())
+
+        def log_message(self, *args):
+            pass
+
+
+    class Server(http.server.HTTPServer):
+        address_family = socket.AF_UNIX
+
+
+    server = Server("", LocalAPI, bind_and_activate=False)
     server.socket = socket.socket(fileno=3)
     server.serve_forever()
   '';
@@ -191,6 +231,69 @@ let
         assert not errors, errors
         browser.close()
   '';
+  # Browses the gallery at / as a person would. Takes the IDs it should list.
+  galleryInBrowser = pkgs.writeText "gallery-in-browser.py" ''
+    import pathlib
+    import sys
+
+    from playwright.sync_api import expect, sync_playwright
+
+    site, notes, review, direct = sys.argv[1:]
+    shots = pathlib.Path("/tmp/shots")
+    shots.mkdir(exist_ok=True)
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 800})
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto("http://${host}/")
+        cards = page.locator(".card:visible")
+        expect(cards).to_have_count(4)
+        review_card = page.locator(f".card[href='/{review}/']")
+        expect(review_card).to_contain_text("Review")
+        expect(review_card).to_contain_text("ada@example.com · rizos")
+        # Sites preview live, sandboxed; the review's threads show.
+        expect(review_card.locator("iframe")).to_have_attribute("src", f"http://${rawHost}/{review}/@2/")
+        expect(review_card.locator("iframe")).to_have_attribute("sandbox", "allow-scripts allow-same-origin")
+        expect(review_card.locator(".b.agent")).to_be_visible()
+        expect(page.locator(f".card[href='/{direct}/']")).to_contain_text("bob@example.com · laptop")
+        expect(page.frame_locator(f".card[href='/{direct}/'] iframe").locator("body")).to_contain_text("drawn by a module")
+        page.screenshot(path=shots / "4-gallery.png")
+
+        # Search by file name, as you type, without reloading the previews.
+        page.locator("iframe").first.evaluate("frame => frame.dataset.kept = 'yes'")
+        page.get_by_label("Search artifacts").fill("a page")
+        expect(cards).to_have_count(1)
+        expect(cards.first).to_contain_text("sub/a page.html")
+        assert "q=a+page" in page.url, page.url
+        page.get_by_label("Search artifacts").fill("")
+        expect(cards).to_have_count(4)
+        assert page.locator("iframe[data-kept=yes]").count() == 1, "a preview was rebuilt"
+
+        # Kind tabs, the publisher menu and sorting.
+        page.get_by_role("tab", name="Docs").click()
+        expect(cards).to_have_count(0)
+        expect(page.locator(".empty")).to_contain_text("No docs")
+        page.get_by_role("tab", name="All").click()
+        page.get_by_label("Publisher").select_option("bob@example.com")
+        expect(cards).to_have_count(1)
+        page.get_by_label("Publisher").select_option("")
+        page.get_by_role("button", name="Largest").click()
+        order = [page.locator(f".card[href^='/{id}/']").evaluate("card => Number(card.style.order)") for id in [site, notes]]
+        assert order[0] < order[1], order
+
+        page.get_by_label("Search artifacts").fill("nothing like this")
+        expect(page.locator(".empty")).to_contain_text("No artifacts match")
+        page.locator(".empty").get_by_role("button", name="Clear search").click()
+        page.get_by_role("button", name="List").click()
+        expect(page.locator(".li")).to_have_count(4)
+        page.locator(f".li[href='/{review}/']").click()
+        expect(page.locator("#toolbar")).to_contain_text("v2 · latest")
+
+        assert not errors, errors
+        browser.close()
+  '';
 in
 pkgs.testers.runNixOSTest {
   name = "artifacts";
@@ -216,6 +319,13 @@ pkgs.testers.runNixOSTest {
       my.tailnet = "test.ts.net";
       virtualisation.memorySize = 4096;
       services.tailscaleAuth.package = fakeTailscaleAuth;
+      services.tailscale.enable = lib.mkForce false;
+      systemd.sockets.fake-tailscaled = {
+        wantedBy = [ "sockets.target" ];
+        listenStreams = [ "/run/tailscale/tailscaled.sock" ];
+        socketConfig.SocketMode = "0666";
+      };
+      systemd.services.fake-tailscaled.serviceConfig.ExecStart = lib.getExe fakeTailscaled;
 
       # sops-nix won't read a key from the store, so it's installed to /etc first.
       environment.etc."sops-test-key.txt".source = "${testSecrets}/key.txt";
@@ -372,7 +482,12 @@ pkgs.testers.runNixOSTest {
         assert status == "409", f"PUT into a committed version: {status}"
 
     with subtest("nothing can enumerate or change artifacts anonymously"):
-        get("/", expect=404)
+        # / is the gallery, which lists nothing itself; its list needs a login.
+        body, _, _ = get("/")
+        assert '"rawHost":"${rawHost}"' in body and site not in body, body
+        ip = machine.succeed("ip -4 -o addr show eth1 | awk '{print $4}' | cut -d/ -f1").strip()
+        status = machine.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -H 'Host: ${host}' http://{ip}/_api/")
+        assert status == "401", f"the gallery's list from off the tailnet: {status}"
         raw("/", expect=404)
         raw(f"/{notes}/@2/missing.html", expect=404)
         for host in ["${host}", "${rawHost}"]:
@@ -448,6 +563,28 @@ pkgs.testers.runNixOSTest {
         )
         review = publish("/tmp/Review")
         machine.succeed(f"python3 ${commentInBrowser} {review} /tmp/Review >&2")
+
+    with subtest("versions name their publisher from Tailscale, and the gallery lists them"):
+        # Straight to the site from another address, claiming to be loopback:
+        # nginx replaces the claim, so tailscaled names the real address's owner.
+        direct = "direct-0000aaaa"
+        agent = "-H 'Host: ${host}' -H 'Authorization: Bearer ${token}' -H 'X-Real-IP: 127.0.0.1'"
+        # Its page is drawn by a module script, which the gallery's preview must run.
+        machine.succeed(
+            "mkdir -p /tmp/Direct",
+            """echo '<title>Direct</title><script type="module" src="app.js"></script>' > /tmp/Direct/index.html""",
+            """echo 'document.body.append("drawn by a module")' > /tmp/Direct/app.js""",
+            f"curl -sf {agent} --data '{{\"base\":0}}' http://{ip}/_upload/{direct}/versions",
+            f"curl -sf {agent} -X PUT --data-binary @/tmp/Direct/index.html http://{ip}/_upload/{direct}/@1/index.html",
+            f"curl -sf {agent} -X PUT --data-binary @/tmp/Direct/app.js http://{ip}/_upload/{direct}/@1/app.js",
+            f"curl -sf {agent} -X POST http://{ip}/_upload/{direct}/versions/1/commit",
+        )
+        listing = {a["id"]: a for a in json.loads(machine.succeed("artifact list -json"))}
+        assert (listing[direct]["owner"], listing[direct]["machine"], listing[direct]["title"]) == ("bob@example.com", "laptop", "Direct"), listing[direct]
+        # Through Agent Vault's router on this machine, which is loopback.
+        assert (listing[review]["owner"], listing[review]["machine"], listing[review]["title"]) == ("ada@example.com", "rizos", "Review"), listing[review]
+        assert listing[review]["threads"] == {"open": 2, "to_agent": 1}, listing[review]
+        machine.succeed(f"python3 ${galleryInBrowser} {site} {notes} {review} {direct} >&2")
         machine.copy_from_vm("/tmp/shots", "")
 
     with subtest("provisioning can run again"):

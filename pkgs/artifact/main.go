@@ -416,8 +416,20 @@ type listedArtifact struct {
 	Title   string       `json:"title,omitempty"`
 	Updated string       `json:"updated"`
 	Owner   string       `json:"owner,omitempty"`
+	Machine string       `json:"machine,omitempty"`
 	Version int          `json:"version,omitempty"`
 	Files   []listedFile `json:"files,omitempty"`
+	// s3 only: what the index page shows, from the latest version's description.
+	Kind    string        `json:"kind,omitempty"`
+	Entry   string        `json:"entry,omitempty"`
+	Excerpt string        `json:"excerpt,omitempty"`
+	Expires string        `json:"expires,omitempty"`
+	Threads *threadCounts `json:"threads,omitempty"`
+}
+
+type threadCounts struct {
+	Open    int `json:"open"`
+	ToAgent int `json:"to_agent"`
 }
 
 type listedFile struct {
@@ -455,10 +467,10 @@ func list(args []string) error {
 	for _, artifact := range artifacts {
 		detail := artifact.Title
 		if artifact.Files != nil {
-			detail = fmt.Sprintf("v%d, %d files", artifact.Version, len(artifact.Files))
+			detail = strings.TrimSpace(fmt.Sprintf("%s  v%d, %d files", artifact.Title, artifact.Version, len(artifact.Files)))
 		}
 		if artifact.Owner != "" {
-			detail += " (" + artifact.Owner + ")"
+			detail += " (" + strings.TrimSuffix(artifact.Owner+" on "+artifact.Machine, " on ") + ")"
 		}
 		fmt.Printf("%s  %s  %s\n", artifact.URL, artifact.Updated, detail)
 	}
