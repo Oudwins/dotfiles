@@ -147,6 +147,7 @@ in
           ];
         };
         sops.secrets."agent-vault/owner-password" = { };
+        sops.secrets."elevenlabs/api_key" = { };
         # The same key CLIProxyAPI accepts; Agent Vault injects it into llmproxy requests.
         sops.secrets."cli-proxy-api/client-key" = {
           sopsFile = proxySecretsFile;

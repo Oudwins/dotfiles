@@ -10,6 +10,9 @@
     "CLI_PROXY_API_KEY": {
       "file": "~/.config/sops-nix/secrets/cli-proxy-api/client-key"
     },
+    "ELEVENLABS_API_KEY": {
+      "file": "~/.config/sops-nix/secrets/elevenlabs/api_key"
+    },
     "PAYLOAD_STAGING_IAP": {
       "command": [
         "gcloud", "auth", "print-identity-token", "--include-email",
@@ -33,6 +36,10 @@
     "llmproxy": {
       "target": "${LLM_PROXY_URL}",
       "headers": { "Authorization": "Bearer {{ CLI_PROXY_API_KEY }}" }
+    },
+    "elevenlabs": {
+      "target": "https://api.elevenlabs.io",
+      "headers": { "xi-api-key": "{{ ELEVENLABS_API_KEY }}" }
     },
     "payload-staging": {
       "target": "https://payload.eleven2.dev/api/mcp",
