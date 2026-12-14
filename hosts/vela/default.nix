@@ -54,6 +54,8 @@
       server = "https://${config.my.services.vaultwarden.subdomain}.t.${config.my.domain}";
       environmentFile = config.sops.secrets."bitwarden/env_file".path;
     };
+    # Calendar accounts are connections added in Executor's UI.
+    caldav.enable = true;
   };
   sops.secrets."executor/token".owner = "executor";
   sops.secrets."himalaya/password".owner = "executor";
