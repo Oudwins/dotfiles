@@ -10,7 +10,6 @@ ignore = [
   "hosts/iss/default.nix",
   "hosts/nixos/home.nix",
   "modules/darwin/pkgs/homebrew/default.nix",
-  "modules/home/common/executor/default.nix",
   "modules/home/common/git/default.nix",
   "modules/nixos/desktop/base/default.nix",
   "modules/nixos/services/executor/default.nix",

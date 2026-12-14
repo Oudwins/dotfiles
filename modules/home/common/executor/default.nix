@@ -132,6 +132,29 @@ let
           description = "File holding the token sent as `Authorization: Bearer <token>` when authentication = \"bearer\".";
         };
 
+        tokenConnectionName = mkOption {
+          type = types.strMatching "[a-zA-Z0-9_-]+";
+          default = "default";
+          description = "Name of the Executor connection managed with tokenFile.";
+        };
+
+        tokenTemplate = mkOption {
+          type = types.strMatching "[a-zA-Z0-9_-]+";
+          default = "bearer";
+          description = "Bearer template slug. Use `header` for connections created by the Executor UI.";
+        };
+
+        alternativeAuthentication = mkOption {
+          type = types.nullOr (
+            types.enum [
+              "none"
+              "oauth2"
+            ]
+          );
+          default = null;
+          description = "Optional login method offered alongside the managed bearer connection.";
+        };
+
         oauthClients = mkOption {
           type = types.attrsOf oauthClientType;
           default = { };
@@ -186,7 +209,6 @@ let
   # Executor stores a bearer template as placements, but its add endpoint takes
   # the apiKey form; both read the connection value named "token".
   bearerTemplate = {
-    slug = "bearer";
     kind = "apikey";
     placements = [
       {
@@ -197,7 +219,6 @@ let
     ];
   };
   bearerAddTemplate = {
-    slug = "bearer";
     type = "apiKey";
     headers.Authorization = [
       "Bearer "
@@ -209,9 +230,13 @@ let
   };
 
   authTemplate =
-    server:
+    server: bearer:
     if server.authentication == "bearer" then
-      [ bearerTemplate ]
+      lib.optional (server.alternativeAuthentication != null) {
+        slug = server.alternativeAuthentication;
+        kind = server.alternativeAuthentication;
+      }
+      ++ [ (bearer // { slug = server.tokenTemplate; }) ]
     else if server.transport == "stdio" && server.secretEnvironmentVariables != [ ] then
       [
         {
@@ -236,9 +261,12 @@ let
       namespace = slug;
     }
     // lib.optionalAttrs (server.transport == "remote") {
-      inherit (server) endpoint remoteTransport;
-      headers = server.headers;
-      queryParams = server.queryParams;
+      inherit (server)
+        endpoint
+        remoteTransport
+        headers
+        queryParams
+        ;
     }
     // lib.optionalAttrs (server.transport == "stdio") {
       inherit (server) command args;
@@ -251,7 +279,7 @@ let
   apiServer =
     slug: server:
     let
-      authenticationTemplate = authTemplate server;
+      authenticationTemplate = authTemplate server bearerTemplate;
       serverConfig =
         if server.transport == "remote" then
           {
@@ -283,8 +311,7 @@ let
           headers
           queryParams
           ;
-        authenticationTemplate =
-          if server.authentication == "bearer" then [ bearerAddTemplate ] else authenticationTemplate;
+        authenticationTemplate = authTemplate server bearerAddTemplate;
       }
       // lib.optionalAttrs (server.transport == "stdio") {
         inherit (server) command args;
@@ -307,7 +334,7 @@ let
           ;
         originIntegration = slug;
       }) (lib.filterAttrs (_: client: client.registrationEndpoint == null) server.oauthClients);
-      oauthDcrClientPayloads = lib.mapAttrsToList (name: client: {
+      oauthDcrClientPayloads = lib.mapAttrsToList (_: client: {
         owner = "org";
         slug = dcrClientSlug client.registrationEndpoint;
         inherit (client)
@@ -329,7 +356,7 @@ let
         oauthClientPayloads
         oauthDcrClientPayloads
         ;
-      inherit (server) tokenFile;
+      inherit (server) tokenFile tokenConnectionName tokenTemplate;
       needsDefaultConnection =
         server.authentication == "none" && server.secretEnvironmentVariables == [ ];
     };
@@ -426,13 +453,15 @@ let
         # store, so only recreate when the token's hash changes.
         token_file="$(jq --raw-output '.tokenFile // empty' <<<"$server")"
         if [[ -n "$token_file" ]]; then
+          connection_name="$(jq --raw-output .tokenConnectionName <<<"$server")"
+          connection_url="$api_base/api/connections/org/$slug/$connection_name"
           token_hash_file="$data_dir/managed-tokens/$slug"
           token_hash="$(sha256sum "$token_file" | cut -d ' ' -f 1)"
           if [[ "$(cat "$token_hash_file" 2>/dev/null)" != "$token_hash" ]] \
-            || ! request "$api_base/api/connections/org/$slug/default" >/dev/null 2>&1; then
-            request --request DELETE "$api_base/api/connections/org/$slug/default" >/dev/null 2>&1 || true
+            || ! request "$connection_url" >/dev/null 2>&1; then
+            request --request DELETE "$connection_url" >/dev/null 2>&1 || true
             jq --compact-output --rawfile token "$token_file" \
-              '{ owner: "org", name: "default", integration: .slug, template: "bearer", value: ($token | rtrimstr("\n")) }' \
+              '{ owner: "org", name: .tokenConnectionName, integration: .slug, template: .tokenTemplate, value: ($token | rtrimstr("\n")) }' \
               <<<"$server" \
               | request --request POST --data-binary @- "$api_base/api/connections" >/dev/null
             mkdir -p "$data_dir/managed-tokens"
@@ -642,42 +671,49 @@ in
 
   config = mkIf cfg.enable {
     assertions = lib.flatten (
-      lib.mapAttrsToList (slug: server: [
-        {
-          assertion = builtins.match "^[a-z0-9][a-z0-9_-]*$" slug != null;
-          message = "services.executor.mcpServers.${slug}: the name must be a lowercase slug";
-        }
-        {
-          assertion = server.transport != "remote" || server.endpoint != null;
-          message = "services.executor.mcpServers.${slug}.endpoint must be set for a remote MCP server";
-        }
-        {
-          assertion = server.transport != "stdio" || server.command != null;
-          message = "services.executor.mcpServers.${slug}.command must be set for a stdio MCP server";
-        }
-        {
-          assertion = server.transport != "stdio" || server.authentication == "none";
-          message = "services.executor.mcpServers.${slug}.authentication is only supported for remote MCP servers";
-        }
-        {
-          assertion = (server.authentication == "bearer") == (server.tokenFile != null);
-          message = "services.executor.mcpServers.${slug}: tokenFile must be set exactly when authentication = \"bearer\"";
-        }
-        {
-          assertion = server.oauthClients == { } || server.authentication == "oauth2";
-          message = "services.executor.mcpServers.${slug}.oauthClients requires authentication = \"oauth2\"";
-        }
-      ]
-      ++ lib.flatten (
-        lib.mapAttrsToList (cname: client: [
+      lib.mapAttrsToList (
+        slug: server:
+        [
           {
-            assertion =
-              (client.registrationEndpoint == null && client.clientId != null && client.clientSecret != null)
-              || (client.registrationEndpoint != null && client.clientId == null && client.clientSecret == null);
-            message = "services.executor.mcpServers.${slug}.oauthClients.${cname}: set exactly one of clientId/clientSecret (fixed client) or registrationEndpoint (dynamic registration)";
+            assertion = builtins.match "^[a-z0-9][a-z0-9_-]*$" slug != null;
+            message = "services.executor.mcpServers.${slug}: the name must be a lowercase slug";
           }
-        ]) server.oauthClients
-      )) cfg.mcpServers
+          {
+            assertion = server.transport != "remote" || server.endpoint != null;
+            message = "services.executor.mcpServers.${slug}.endpoint must be set for a remote MCP server";
+          }
+          {
+            assertion = server.transport != "stdio" || server.command != null;
+            message = "services.executor.mcpServers.${slug}.command must be set for a stdio MCP server";
+          }
+          {
+            assertion = server.transport != "stdio" || server.authentication == "none";
+            message = "services.executor.mcpServers.${slug}.authentication is only supported for remote MCP servers";
+          }
+          {
+            assertion = (server.authentication == "bearer") == (server.tokenFile != null);
+            message = "services.executor.mcpServers.${slug}: tokenFile must be set exactly when authentication = \"bearer\"";
+          }
+          {
+            assertion = server.alternativeAuthentication == null || server.authentication == "bearer";
+            message = "services.executor.mcpServers.${slug}.alternativeAuthentication requires authentication = \"bearer\"";
+          }
+          {
+            assertion = server.oauthClients == { } || server.authentication == "oauth2";
+            message = "services.executor.mcpServers.${slug}.oauthClients requires authentication = \"oauth2\"";
+          }
+        ]
+        ++ lib.flatten (
+          lib.mapAttrsToList (cname: client: [
+            {
+              assertion =
+                (client.registrationEndpoint == null && client.clientId != null && client.clientSecret != null)
+                || (client.registrationEndpoint != null && client.clientId == null && client.clientSecret == null);
+              message = "services.executor.mcpServers.${slug}.oauthClients.${cname}: set exactly one of clientId/clientSecret (fixed client) or registrationEndpoint (dynamic registration)";
+            }
+          ]) server.oauthClients
+        )
+      ) cfg.mcpServers
     );
 
     home.packages = [ executorCommand ];

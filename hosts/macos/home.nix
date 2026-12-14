@@ -31,6 +31,68 @@ in
         currentContext = "colima";
       };
 
+      sops.secrets."executor/ahrefs-token" = { };
+      sops.secrets."executor/firecrawl-token" = { };
+      sops.secrets."executor/inngest-token" = { };
+      sops.secrets."executor/payload-token" = { };
+
+      services.executor.mcpServers = {
+        ahrefs_mcp = {
+          name = "Ahrefs MCP";
+          endpoint = "https://api.ahrefs.com/mcp/mcp";
+          authentication = "bearer";
+          alternativeAuthentication = "oauth2";
+          tokenTemplate = "header";
+          tokenConnectionName = "localAhrefsMcp";
+          tokenFile = config.sops.secrets."executor/ahrefs-token".path;
+        };
+        firecrawl_mcp = {
+          name = "Firecrawl MCP";
+          endpoint = "https://mcp.firecrawl.dev/v2/mcp";
+          authentication = "bearer";
+          alternativeAuthentication = "none";
+          tokenTemplate = "header";
+          tokenConnectionName = "rich";
+          tokenFile = config.sops.secrets."executor/firecrawl-token".path;
+        };
+        grafana_mcp = {
+          name = "Grafana MCP";
+          description = "Grafana MCP";
+          endpoint = "https://mcp.grafana.com/mcp";
+          authentication = "oauth2";
+        };
+        inngest_mcp = {
+          name = "Inngest MCP";
+          endpoint = "https://api.inngest.com/mcp";
+          authentication = "bearer";
+          tokenTemplate = "header";
+          tokenConnectionName = "production";
+          tokenFile = config.sops.secrets."executor/inngest-token".path;
+        };
+        meticulous_mcp = {
+          name = "Meticulous MCP";
+          description = "Meticulous MCP";
+          endpoint = "https://app.meticulous.ai/api/mcp";
+          authentication = "oauth2";
+        };
+        payload = {
+          # Agent Vault adds the IAP credential alongside Payload's bearer token.
+          endpoint = "http://127.0.0.1:28760/payload-production";
+          authentication = "bearer";
+          tokenTemplate = "header";
+          tokenConnectionName = "prodpayload";
+          tokenFile = config.sops.secrets."executor/payload-token".path;
+        };
+        # Slack has no dynamic client registration; its OAuth client (a Slack app's
+        # id and secret) is added once in Executor, since a secret can't go here.
+        slack_mcp = {
+          name = "Slack MCP";
+          description = "Slack MCP";
+          endpoint = "https://mcp.slack.com/mcp";
+          authentication = "oauth2";
+        };
+      };
+
       home.sessionVariables =
         let
           home = config.home.homeDirectory;
