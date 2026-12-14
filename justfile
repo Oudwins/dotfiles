@@ -23,6 +23,7 @@ help:
     cat <<'EOF'
     Everyday
       just switch              build and activate this machine (nixos or macos)
+      just setup-repos         clone this Mac's missing project repositories
       just deploy <host>       deploy a server over SSH (address, user and port from my.deploy)
       just build <host>        build a host without activating it
       just check               evaluate every host and package (what CI runs)
@@ -72,6 +73,10 @@ switch *args:
     else
       nixos-rebuild switch --sudo --flake "{{repo}}#$(hostname)" {{override}} "$@"
     fi
+
+# Clone this Mac's missing project repositories (installed by `just switch`)
+setup-repos:
+    setup-repos
 
 # Build a host without activating it
 build host *args:
