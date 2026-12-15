@@ -15,5 +15,5 @@ What the user experiences. Implementation rules for frontend code live in [Front
 - **Progress for slow operations.** Operations over about 2 s show progress or a stage, and long ones can be cancelled. Initial loads show skeletons, not blank screens or layout shift.
 - **Offer retry where it makes sense.**
 - **Flows survive navigation.** Refresh, back and forward mid-flow work, deep links work, and unsaved changes are guarded.
-- **Responsive layout.** No horizontal scroll, overlap or clipped text from 320 px to 1440 px viewport width; touch targets are at least 2.75rem (44 px); hover-only actions have a touch alternative.
+- **Responsive layout.** No horizontal scroll, overlap or clipped text from 320 px to 1440 px viewport width; touch targets are at least 1.5rem (24 px), aiming for 2.75rem (44 px); hover-only actions have a touch alternative.
 - **Zoom, dark mode and reduced motion.** The layout holds at 200% zoom, in dark mode and with reduced motion.

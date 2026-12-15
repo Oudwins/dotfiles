@@ -13,8 +13,9 @@ Read the relevant companion guidance relative to this skill directory:
 
 - [General](general.md) for all code.
 - [Architecture](architecture.md) for all code.
-- [Correctness](correctness.md) for all code.
 - [Performance](performance.md) for code that queries, fetches, sends or renders data.
+- [Caching](caching.md) for code that adds or changes a cache.
+- [Resilience](resilience.md) for code that calls remote services, retries or falls back.
 - [Security](security.md) for code that handles auth, input, secrets or sensitive data, or changes dependencies or infrastructure.
 - [API](api.md) for HTTP endpoints and other API contracts.
 - [Frontend](frontend.md) for frontend code.
