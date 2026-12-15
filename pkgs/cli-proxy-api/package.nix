@@ -6,16 +6,16 @@
 
 buildGo127Module rec {
   pname = "cli-proxy-api";
-  version = "8.0.69";
+  version = "8.1.27";
 
   src = fetchFromGitHub {
     owner = "router-for-me";
     repo = "CLIProxyAPI";
     tag = "v${version}";
-    hash = "sha256-SF3aSlhWMPEBu9q5vuKeSbdB4ew8CwyjyhcOQ5U/GUI=";
+    hash = "sha256-4nhuKLSXxOGsvG6fo2JjPFkygLrebp+VoMbThZmCE1s=";
   };
 
-  vendorHash = "sha256-02Qqrs9lQ0kE+Tnk/SWvlkLXGSh8RQPxRawFZogRYNc=";
+  vendorHash = "sha256-WUbMD30d1CU1KWFey8dIG0K/lO4TCObiuDJowITRwk8=";
   subPackages = [ "cmd/server" ];
   ldflags = [
     "-s"
