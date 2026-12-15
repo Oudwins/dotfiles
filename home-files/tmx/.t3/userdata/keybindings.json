@@ -97,7 +97,12 @@
     "command": "rightPanel.toggle"
   },
   {
-    "key": "mod+d",
+    "key": "meta+d",
+    "command": "terminal.split",
+    "when": "terminalFocus"
+  },
+  {
+    "key": "alt+d",
     "command": "terminal.split",
     "when": "terminalFocus"
   },
@@ -166,7 +171,12 @@
     "when": "previewFocus"
   },
   {
-    "key": "mod+k",
+    "key": "meta+k",
+    "command": "commandPalette.toggle",
+    "when": "!terminalFocus"
+  },
+  {
+    "key": "alt+k",
     "command": "commandPalette.toggle",
     "when": "!terminalFocus"
   },
@@ -190,7 +200,12 @@
     "when": "!terminalFocus"
   },
   {
-    "key": "mod+n",
+    "key": "meta+n",
+    "command": "chat.new",
+    "when": "!terminalFocus"
+  },
+  {
+    "key": "alt+n",
     "command": "chat.new",
     "when": "!terminalFocus"
   },
@@ -200,7 +215,12 @@
     "when": "!terminalFocus"
   },
   {
-    "key": "mod+shift+n",
+    "key": "meta+shift+n",
+    "command": "chat.newLocal",
+    "when": "!terminalFocus"
+  },
+  {
+    "key": "alt+shift+n",
     "command": "chat.newLocal",
     "when": "!terminalFocus"
   },
@@ -471,19 +491,35 @@
     "command": "thread.jump.4"
   },
   {
-    "key": "mod+1",
+    "key": "meta+1",
     "command": "thread.tab.1"
   },
   {
-    "key": "mod+2",
+    "key": "alt+1",
+    "command": "thread.tab.1"
+  },
+  {
+    "key": "meta+2",
     "command": "thread.tab.2"
   },
   {
-    "key": "mod+3",
+    "key": "alt+2",
+    "command": "thread.tab.2"
+  },
+  {
+    "key": "meta+3",
     "command": "thread.tab.3"
   },
   {
-    "key": "mod+4",
+    "key": "alt+3",
+    "command": "thread.tab.3"
+  },
+  {
+    "key": "meta+4",
+    "command": "thread.tab.4"
+  },
+  {
+    "key": "alt+4",
     "command": "thread.tab.4"
   },
   {
