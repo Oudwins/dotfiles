@@ -5,7 +5,7 @@ description: Typescript best practices
 
 ## Errors
 
-- Avoid functions with more than 2 positional arguments. Use object arguments instead
+- **No more than 2 positional arguments.** Pass the rest as an object argument.
 ```ts
 // Bad
 function compileMessage(message: Message, fallbackId: string, immediate: bool, parts: Parts)
@@ -13,7 +13,7 @@ function compileMessage(message: Message, fallbackId: string, immediate: bool, p
 function compileMessage(message, {fallbackId, immediate, parts}: {fallbackId: string; immediate:bool, parts: parts})
 ```
 
-- As much as possible types should be infered and not dupliated across files. Use or create typing utilities to extract and transform related types instead of creating duplicates.
+- **Infer types instead of duplicating them.** Don't copy a type across files; use or create type utilities to extract and transform related types.
 - **Derive types from the schema.** When a runtime schema exists (zod, drizzle, etc.), infer the type from it (`z.infer<typeof schema>`) instead of writing it again by hand.
 - **Use discriminated unions, not a bag of optionals.** When an object represents several states, give each state its own variant with a literal tag and only that state's fields, instead of one type full of optional fields. Narrow on the tag before reading variant fields.
 ```ts
