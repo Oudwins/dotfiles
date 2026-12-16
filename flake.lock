@@ -33,6 +33,24 @@
         "type": "github"
       }
     },
+    "clips": {
+      "inputs": {
+        "nixpkgs": "nixpkgs"
+      },
+      "locked": {
+        "lastModified": 1797227749,
+        "narHash": "sha256-LFdI5HvTQAbXqLLvh3yCM6fb7Iv368+NF5eTIO1bBuw=",
+        "owner": "Oudwins",
+        "repo": "clips",
+        "rev": "7a2079bc9cc0f85b2653b394facfd086d8d216f7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Oudwins",
+        "repo": "clips",
+        "type": "github"
+      }
+    },
     "darwin": {
       "inputs": {
         "nixpkgs": [
@@ -157,7 +175,7 @@
       "inputs": {
         "flake-parts": "flake-parts",
         "home-manager": "home-manager",
-        "nixpkgs": "nixpkgs",
+        "nixpkgs": "nixpkgs_2",
         "pyproject-build-systems": "pyproject-build-systems",
         "pyproject-nix": "pyproject-nix",
         "uv2nix": "uv2nix"
@@ -370,7 +388,7 @@
     },
     "nixos-hardware": {
       "inputs": {
-        "nixpkgs": "nixpkgs_2"
+        "nixpkgs": "nixpkgs_3"
       },
       "locked": {
         "lastModified": 1795690694,
@@ -405,16 +423,16 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1792502884,
-        "narHash": "sha256-IoNisKcGbUjdd45qCqywGMCYmZ5EnkxezvLII0FWwNA=",
+        "lastModified": 1796961681,
+        "narHash": "sha256-qKfKNbrQdLlr6oLhAnLBy0DauTxLahtUDAolnDLX+2s=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "02c087f3fe673c9e317f206a627cb6b910336dbe",
+        "rev": "d80303f81960ce9fb2a936d5346dc2d84b847b6f",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
-        "ref": "nixos-unstable",
+        "ref": "nixos-26.05",
         "repo": "nixpkgs",
         "type": "github"
       }
@@ -471,6 +489,22 @@
     },
     "nixpkgs_2": {
       "locked": {
+        "lastModified": 1792502884,
+        "narHash": "sha256-IoNisKcGbUjdd45qCqywGMCYmZ5EnkxezvLII0FWwNA=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "02c087f3fe673c9e317f206a627cb6b910336dbe",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "nixpkgs_3": {
+      "locked": {
         "lastModified": 1789546076,
         "narHash": "sha256-vWkSk5bbfTqdtMoSgD9FshACO8JCvXTFi+3cqEp0mH0=",
         "rev": "b1b875982b17dabde9b4a37f3e229e74913e6db3",
@@ -482,7 +516,7 @@
         "url": "https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz"
       }
     },
-    "nixpkgs_3": {
+    "nixpkgs_4": {
       "locked": {
         "lastModified": 1795502373,
         "narHash": "sha256-CiSQ3/bsP5gXG2SQzOgwhqwl9MkBRhQQqJd3YmpaYL4=",
@@ -498,7 +532,7 @@
         "type": "github"
       }
     },
-    "nixpkgs_4": {
+    "nixpkgs_5": {
       "locked": {
         "lastModified": 1711333969,
         "narHash": "sha256-5PiWGn10DQjMZee5NXzeA6ccsv60iLu+Xtw+mfvkUAs=",
@@ -566,6 +600,7 @@
     },
     "root": {
       "inputs": {
+        "clips": "clips",
         "darwin": "darwin",
         "disko": "disko",
         "hermes-agent": "hermes-agent",
@@ -581,7 +616,7 @@
         "nix-homebrew": "nix-homebrew",
         "nixos-hardware": "nixos-hardware",
         "nixos-unstable": "nixos-unstable",
-        "nixpkgs": "nixpkgs_3",
+        "nixpkgs": "nixpkgs_4",
         "nixpkgs-collabora": "nixpkgs-collabora",
         "nixpkgs-unstable": "nixpkgs-unstable",
         "secrets": "secrets",
@@ -597,11 +632,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797256535,
-        "narHash": "sha256-UXIv+mctfzHOEz/1vSS+GwB9bBepDPPvakFee9cbjvM=",
+        "lastModified": 1797401874,
+        "narHash": "sha256-MLly+AmY25lgONjpDckt6SQp7DNh5u8N/RvPdZsUMTY=",
         "ref": "refs/heads/master",
-        "rev": "333f136492175fc178fe528346a509ca2d00cbde",
-        "revCount": 44,
+        "rev": "da21f384a0baee8eb8b5bde27e439b8896574845",
+        "revCount": 45,
         "type": "git",
         "url": "ssh://git@github.com/Oudwins/nix-secrets.git"
       },
@@ -656,7 +691,7 @@
     "tmux-sessionx": {
       "inputs": {
         "flake-parts": "flake-parts_2",
-        "nixpkgs": "nixpkgs_4"
+        "nixpkgs": "nixpkgs_5"
       },
       "locked": {
         "lastModified": 1792593644,
