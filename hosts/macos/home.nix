@@ -6,13 +6,43 @@ let
 in
 {
   home-manager.users.${username} =
-    { config, lib, ... }:
+    {
+      config,
+      inputs,
+      lib,
+      ...
+    }:
     {
       imports = [
         ./repositories.nix
         ../../users/tmx/home.nix
         ../../modules/home/darwin
+        ../../modules/home/darwin/rustfs
+        inputs.clips.homeManagerModules.default
       ];
+
+      # Clips QA recordings, stored in a local RustFS bucket.
+      sops.secrets."rustfs/access-key" = { };
+      sops.secrets."rustfs/secret-key" = { };
+      services.rustfs = {
+        accessKeyFile = config.sops.secrets."rustfs/access-key".path;
+        secretKeyFile = config.sops.secrets."rustfs/secret-key".path;
+        buckets = [ "clips" ];
+      };
+      services.clips = {
+        enable = true;
+        environment = {
+          CLIPS_TRANSCRIPTION_PROVIDER = "elevenlabs";
+          S3_ENDPOINT = "http://${config.services.rustfs.address}";
+          S3_BUCKET = "clips";
+          S3_REGION = "us-east-1";
+        };
+        secretFiles = {
+          ELEVENLABS_API_KEY = config.sops.secrets."elevenlabs/api_key".path;
+          S3_ACCESS_KEY_ID = config.services.rustfs.accessKeyFile;
+          S3_SECRET_ACCESS_KEY = config.services.rustfs.secretKeyFile;
+        };
+      };
 
       # This value determines the Home Manager release that your configuration is
       # compatible with. This helps avoid breakage when a new Home Manager release
