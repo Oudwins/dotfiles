@@ -6,6 +6,7 @@
   "app.model.cycleBackward": [],
   "app.thinking.cycle": [],
   "app.thinking.toggle": [],
+  "app.clipboard.pasteImage": ["ctrl+v", "super+v", "alt+v"],
 
   "tui.input.newLine": ["shift+enter", "ctrl+enter", "alt+enter", "ctrl+j"],
   "tui.editor.undo": ["ctrl+-", "super+z"],
