@@ -313,6 +313,10 @@ in
             glab
             # graphvim's agent chat; the patched build in overlays/default.nix.
             claude-agent-acp
+            # Pinned in nixpkgs to a build from before Cursor became Grok Build;
+            # home-files/tmx/.cursor/grok-switch-opt-out.json stops it switching
+            # itself to the Grok CLI.
+            cursor-cli
           ]
           ++ lib.optional cfg.artifacts.enable artifact;
 

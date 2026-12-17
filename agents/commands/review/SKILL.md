@@ -9,6 +9,8 @@ disable-model-invocation: true
 Review the changes or files identified by the user. If no scope is supplied,
 review the current working tree diff.
 
+
+
 Read the relevant companion guidance relative to this skill directory:
 
 - [General](general.md) for all code.

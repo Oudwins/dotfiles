@@ -5,6 +5,7 @@
   "inbox": {
     "repos": [
       "elevenlabs/*",
+      "!elevenlabs/elevenlabs-claude-plugins",
       "thetmx/t3code",
       "oudwins/graphvim"
     ],

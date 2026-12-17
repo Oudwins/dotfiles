@@ -7,9 +7,12 @@
     ./home.nix
     ../../modules/darwin
     ../../roles/agents.nix
-    # ./config-files/aerospace.nix
   ];
-  # services.aerospace.enable = false;
+
+  # This Mac's account is still `tristan` (its short name and home were never
+  # renamed). Drop this line once the old `tmx` Mac is retired and the account
+  # is renamed.
+  my.username = "tristan";
 
   services.cli-proxy-api.enable = true;
   services.cli-proxy-api.profile = "work";
