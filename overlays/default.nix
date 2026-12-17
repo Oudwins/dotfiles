@@ -19,7 +19,8 @@
 
     # claude-agent-acp from the fork that shows Claude's words between tool
     # calls (narration) as the reply instead of thinking, for graphvim's chat.
-    # Drop once agentclientprotocol/claude-agent-acp#1866 is in a release.
+    # Drop once nixpkgs' claude-agent-acp has agentclientprotocol/claude-agent-acp#1866
+    # and its claude-code is new enough to emit narration_block_indexes.
     # No CLAUDE_CODE_EXECUTABLE wrapper: the Claude Code its SDK ships is new
     # enough to mark narration, which nixpkgs' claude-code may not be.
     claude-agent-acp = prev.claude-agent-acp.overrideAttrs (old: rec {
