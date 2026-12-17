@@ -206,6 +206,71 @@ let
     }
   );
 
+  openapiSpecType = types.submodule (
+    { name, ... }:
+    {
+      options = {
+        name = mkOption {
+          type = types.str;
+          default = name;
+          description = "Display name shown by Executor.";
+        };
+
+        description = mkOption {
+          type = types.str;
+          default = name;
+          description = "Description shown by Executor.";
+        };
+
+        spec = mkOption {
+          type = types.str;
+          description = "URL of the OpenAPI document.";
+        };
+
+        baseUrl = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          description = "API base URL, for specs without a `servers` entry.";
+        };
+
+        headers = mkOption {
+          type = types.attrsOf types.str;
+          default = { };
+          description = "Non-secret HTTP headers stored in the Nix store.";
+        };
+
+        tokenFile = mkOption {
+          type = types.str;
+          description = "File holding the API key sent in tokenHeader.";
+        };
+
+        tokenHeader = mkOption {
+          type = types.str;
+          default = "Authorization";
+          description = "Header carrying the API key.";
+        };
+
+        tokenPrefix = mkOption {
+          type = types.str;
+          default = "Bearer ";
+          description = "Text sent before the API key in tokenHeader.";
+        };
+
+        tokenConnectionName = mkOption {
+          type = types.strMatching "[a-zA-Z0-9_-]+";
+          default = "default";
+          description = "Name of the Executor connection managed with tokenFile.";
+        };
+
+        tokenTemplate = mkOption {
+          type = types.strMatching "[a-zA-Z0-9_-]+";
+          default = "header";
+          description = "API key template slug.";
+        };
+      };
+    }
+  );
+
   # Executor stores a bearer template as placements, but its add endpoint takes
   # the apiKey form; both read the connection value named "token".
   bearerTemplate = {
@@ -361,15 +426,76 @@ let
         server.authentication == "none" && server.secretEnvironmentVariables == [ ];
     };
 
+  openapiFileIntegration =
+    slug: spec:
+    {
+      kind = "openapi";
+      inherit (spec) spec headers;
+      namespace = slug;
+    }
+    // lib.optionalAttrs (spec.baseUrl != null) { inherit (spec) baseUrl; };
+
+  # Both the add and config endpoints take the apiKey form and store it as
+  # placements reading the connection value named "token".
+  openapiSpec =
+    slug: spec:
+    let
+      authenticationTemplate = [
+        {
+          slug = spec.tokenTemplate;
+          type = "apiKey";
+          headers.${spec.tokenHeader} = lib.optional (spec.tokenPrefix != "") spec.tokenPrefix ++ [
+            {
+              type = "variable";
+              name = "token";
+            }
+          ];
+        }
+      ];
+    in
+    {
+      inherit slug;
+      inherit (spec)
+        tokenFile
+        tokenConnectionName
+        tokenTemplate
+        ;
+      specUrl = spec.spec;
+      addPayload = {
+        inherit slug authenticationTemplate;
+        inherit (spec)
+          name
+          description
+          baseUrl
+          headers
+          ;
+        spec = {
+          kind = "url";
+          url = spec.spec;
+        };
+      };
+      configPayload = {
+        mode = "replace";
+        inherit (spec) baseUrl;
+        inherit authenticationTemplate;
+      };
+    };
+
   desiredServers = lib.mapAttrsToList apiServer cfg.mcpServers;
+  desiredOpenapiSpecs = lib.mapAttrsToList openapiSpec cfg.openapiSpecs;
   executorConfig = pkgs.writeText "executor.jsonc" (
     builtins.toJSON {
       name = "home-manager";
-      integrations = lib.mapAttrsToList fileIntegration cfg.mcpServers;
+      integrations =
+        lib.mapAttrsToList fileIntegration cfg.mcpServers
+        ++ lib.mapAttrsToList openapiFileIntegration cfg.openapiSpecs;
     }
   );
   reconcileConfig = pkgs.writeText "executor-managed-mcps.json" (
-    builtins.toJSON { servers = desiredServers; }
+    builtins.toJSON {
+      servers = desiredServers;
+      openapiSpecs = desiredOpenapiSpecs;
+    }
   );
 
   executorCommand = pkgs.writeShellScriptBin "executor" ''
@@ -419,6 +545,30 @@ let
           "$@"
       }
 
+      # Connection values can't be updated, so a rotated token means recreating
+      # the connection. Deleting it leaves the old value in Executor's secret
+      # store, so only recreate when the token's hash changes.
+      sync_token_connection() {
+        local server="$1" slug token_file connection_name connection_url token_hash_file token_hash
+        token_file="$(jq --raw-output '.tokenFile // empty' <<<"$server")"
+        [[ -n "$token_file" ]] || return 0
+        slug="$(jq --raw-output .slug <<<"$server")"
+        connection_name="$(jq --raw-output .tokenConnectionName <<<"$server")"
+        connection_url="$api_base/api/connections/org/$slug/$connection_name"
+        token_hash_file="$data_dir/managed-tokens/$slug"
+        token_hash="$(sha256sum "$token_file" | cut -d ' ' -f 1)"
+        if [[ "$(cat "$token_hash_file" 2>/dev/null)" != "$token_hash" ]] \
+          || ! request "$connection_url" >/dev/null 2>&1; then
+          request --request DELETE "$connection_url" >/dev/null 2>&1 || true
+          jq --compact-output --rawfile token "$token_file" \
+            '{ owner: "org", name: .tokenConnectionName, integration: .slug, template: .tokenTemplate, value: ($token | rtrimstr("\n")) }' \
+            <<<"$server" \
+            | request --request POST --data-binary @- "$api_base/api/connections" >/dev/null
+          mkdir -p "$data_dir/managed-tokens"
+          echo "$token_hash" >"$token_hash_file"
+        fi
+      }
+
       while IFS= read -r server; do
         slug="$(jq --raw-output .slug <<<"$server")"
         current="$(request "$api_base/api/mcp/servers/$slug")"
@@ -448,26 +598,7 @@ let
             "$api_base/api/connections" >/dev/null
         fi
 
-        # Connection values can't be updated, so a rotated token means recreating
-        # the connection. Deleting it leaves the old value in Executor's secret
-        # store, so only recreate when the token's hash changes.
-        token_file="$(jq --raw-output '.tokenFile // empty' <<<"$server")"
-        if [[ -n "$token_file" ]]; then
-          connection_name="$(jq --raw-output .tokenConnectionName <<<"$server")"
-          connection_url="$api_base/api/connections/org/$slug/$connection_name"
-          token_hash_file="$data_dir/managed-tokens/$slug"
-          token_hash="$(sha256sum "$token_file" | cut -d ' ' -f 1)"
-          if [[ "$(cat "$token_hash_file" 2>/dev/null)" != "$token_hash" ]] \
-            || ! request "$connection_url" >/dev/null 2>&1; then
-            request --request DELETE "$connection_url" >/dev/null 2>&1 || true
-            jq --compact-output --rawfile token "$token_file" \
-              '{ owner: "org", name: .tokenConnectionName, integration: .slug, template: .tokenTemplate, value: ($token | rtrimstr("\n")) }' \
-              <<<"$server" \
-              | request --request POST --data-binary @- "$api_base/api/connections" >/dev/null
-            mkdir -p "$data_dir/managed-tokens"
-            echo "$token_hash" >"$token_hash_file"
-          fi
-        fi
+        sync_token_connection "$server"
 
         while IFS= read -r oauth_client; do
           request \
@@ -484,8 +615,36 @@ let
         done < <(jq --compact-output '.oauthDcrClientPayloads[]' <<<"$server")
       done < <(jq --compact-output '.servers[]' "$desired")
 
+      while IFS= read -r spec; do
+        slug="$(jq --raw-output .slug <<<"$spec")"
+        current="$(request "$api_base/api/openapi/integrations/$slug/config")"
+
+        if [[ "$current" == null ]]; then
+          payload="$(jq --compact-output .addPayload <<<"$spec")"
+          request \
+            --request POST \
+            --data-binary "$payload" \
+            "$api_base/api/openapi/specs" >/dev/null
+        else
+          payload="$(jq --compact-output .configPayload <<<"$spec")"
+          request \
+            --request POST \
+            --data-binary "$payload" \
+            "$api_base/api/openapi/integrations/$slug/config" >/dev/null
+
+          spec_url="$(jq --raw-output .specUrl <<<"$spec")"
+          if [[ "$(jq --raw-output .specUrl <<<"$current")" != "$spec_url" ]]; then
+            jq --null-input --compact-output --arg url "$spec_url" '{ spec: { kind: "url", url: $url } }' \
+              | request --request POST --data-binary @- "$api_base/api/openapi/integrations/$slug/spec" >/dev/null
+          fi
+        fi
+
+        sync_token_connection "$spec"
+      done < <(jq --compact-output '.openapiSpecs[]' "$desired")
+
       managed_servers='[]'
       managed_oauth_clients='[]'
+      managed_openapi_specs='[]'
       legacy_managed=0
       if [[ -f "$managed_file" ]]; then
         if jq --exit-status 'type == "array"' "$managed_file" >/dev/null; then
@@ -494,8 +653,15 @@ let
         else
           managed_servers="$(jq --compact-output '.servers // []' "$managed_file")"
           managed_oauth_clients="$(jq --compact-output '.oauthClients // []' "$managed_file")"
+          managed_openapi_specs="$(jq --compact-output '.openapiSpecs // []' "$managed_file")"
         fi
       fi
+
+      while IFS= read -r slug; do
+        if ! jq --exit-status --arg slug "$slug" 'any(.openapiSpecs[]; .slug == $slug)' "$desired" >/dev/null; then
+          request --request DELETE "$api_base/api/openapi/integrations/$slug" >/dev/null
+        fi
+      done < <(jq --raw-output '.[]' <<<"$managed_openapi_specs")
 
       oauth_clients="$(request "$api_base/api/oauth/clients")"
       while IFS= read -r slug; do
@@ -528,6 +694,7 @@ let
       next_managed="$(mktemp "$data_dir/.managed-mcps.XXXXXX")"
       jq '{
         servers: [.servers[].slug],
+        openapiSpecs: [.openapiSpecs[].slug],
         oauthClients: [.servers[].oauthClientPayloads[].slug] + [.servers[].oauthDcrClientPayloads[].slug]
       }' "$desired" >"$next_managed"
       mv "$next_managed" "$managed_file"
@@ -653,6 +820,12 @@ in
       description = "MCP servers managed declaratively by Executor.";
     };
 
+    openapiSpecs = mkOption {
+      type = types.attrsOf openapiSpecType;
+      default = { };
+      description = "OpenAPI integrations managed declaratively by Executor.";
+    };
+
     environment = mkOption {
       type = types.attrsOf types.str;
       default = { };
@@ -714,6 +887,10 @@ in
           ]) server.oauthClients
         )
       ) cfg.mcpServers
+      ++ lib.mapAttrsToList (slug: _: {
+        assertion = builtins.match "^[a-z0-9][a-z0-9_-]*$" slug != null && !(cfg.mcpServers ? ${slug});
+        message = "services.executor.openapiSpecs.${slug}: the name must be a lowercase slug not used by mcpServers";
+      }) cfg.openapiSpecs
     );
 
     home.packages = [ executorCommand ];

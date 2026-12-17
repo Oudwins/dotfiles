@@ -123,6 +123,16 @@ in
         };
       };
 
+      services.executor.openapiSpecs.elevenlabs = {
+        name = "ElevenLabs API";
+        spec = "https://api.elevenlabs.io/openapi.json";
+        # The spec has no `servers` entry.
+        baseUrl = "https://api.elevenlabs.io";
+        tokenHeader = "xi-api-key";
+        tokenPrefix = "";
+        tokenFile = config.sops.secrets."elevenlabs/api_key".path;
+      };
+
       home.sessionVariables =
         let
           home = config.home.homeDirectory;
