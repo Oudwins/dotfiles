@@ -17,6 +17,27 @@
     # ...
     # });
 
+    # claude-agent-acp from the fork that shows Claude's words between tool
+    # calls (narration) as the reply instead of thinking, for graphvim's chat.
+    # Drop once agentclientprotocol/claude-agent-acp#1866 is in a release.
+    # No CLAUDE_CODE_EXECUTABLE wrapper: the Claude Code its SDK ships is new
+    # enough to mark narration, which nixpkgs' claude-code may not be.
+    claude-agent-acp = prev.claude-agent-acp.overrideAttrs (old: rec {
+      version = "0.118.1-narration";
+      src = final.fetchFromGitHub {
+        owner = "Oudwins";
+        repo = "claude-agent-acp";
+        rev = "e7f787231aa4f04b7487f2d22521458fb3944c8d";
+        hash = "sha256-627khWddHlzLB9VB1A8Rhcmli1y9JiF5GDeqIfUsIaQ=";
+      };
+      npmDeps = final.fetchNpmDeps {
+        inherit src;
+        name = "${old.pname}-${version}-npm-deps";
+        hash = "sha256-IbD6CibSSLDW53OGTUQ6uB+KZcuBzJhWoA4w0g3N4xY=";
+      };
+      postInstall = "";
+    });
+
     # Per-client user allowlist (modules/nixos/services/sso).
     tsidp = prev.tsidp.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [ ../pkgs/tsidp/allowed-emails.patch ];

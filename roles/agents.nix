@@ -292,8 +292,7 @@ in
         programs.npm-global.packages = {
           "@anthropic-ai/claude-code" = { };
           "@openai/codex" = { };
-          # ACP adapters for graphvim's agent chat (claude-agent-acp, codex-acp).
-          "@agentclientprotocol/claude-agent-acp" = { };
+          # ACP adapter for graphvim's agent chat; claude-agent-acp is in home.packages.
           "@agentclientprotocol/codex-acp" = { };
           "@opencode/browse" = { };
           "opencode-ai" = { };
@@ -312,6 +311,8 @@ in
             # Opencode for code linting
             typescript-language-server
             glab
+            # graphvim's agent chat; the patched build in overlays/default.nix.
+            claude-agent-acp
           ]
           ++ lib.optional cfg.artifacts.enable artifact;
 
