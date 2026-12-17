@@ -1,6 +1,8 @@
 {
   "$schema": "https://opencode.ai/tui.json",
   "keybinds": {
-    "app_toggle_session_directory_filter": "<leader>f"
+    "app_toggle_session_directory_filter": "<leader>f",
+    // Cmd+V on an image: Ghostty sends super+v, tmux turns it into alt+v
+    "input_paste": "ctrl+v,super+v,alt+v"
   }
 }
