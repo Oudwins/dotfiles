@@ -317,6 +317,10 @@ in
             # home-files/tmx/.cursor/grok-switch-opt-out.json stops it switching
             # itself to the Grok CLI.
             cursor-cli
+            # Droner runs from its checkout; DRONER_CLI points at another one.
+            (writeShellScriptBin "droner" ''
+              exec node "''${DRONER_CLI:-$HOME/Documents/droner/pkgs/droner/pi/cli.mjs}" "$@"
+            '')
           ]
           ++ lib.optional cfg.artifacts.enable artifact;
 
