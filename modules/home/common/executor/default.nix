@@ -206,6 +206,27 @@ let
     }
   );
 
+  healthCheckType = types.submodule {
+    options = {
+      operation = mkOption {
+        type = types.str;
+        description = "Tool operation to call, e.g. `user.getUserInfo`.";
+      };
+
+      args = mkOption {
+        type = types.attrsOf types.anything;
+        default = { };
+        description = "Arguments passed to the operation.";
+      };
+
+      identityField = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        description = "Response field path shown as the connection's identity.";
+      };
+    };
+  };
+
   openapiSpecType = types.submodule (
     { name, ... }:
     {
@@ -266,6 +287,12 @@ let
           type = types.strMatching "[a-zA-Z0-9_-]+";
           default = "header";
           description = "API key template slug.";
+        };
+
+        healthCheck = mkOption {
+          type = types.nullOr healthCheckType;
+          default = null;
+          description = "Read-only operation Executor calls to check the connection. Null clears it.";
         };
       };
     }
@@ -479,6 +506,9 @@ let
         inherit (spec) baseUrl;
         inherit authenticationTemplate;
       };
+      # Executor rejects null for the optional identityField.
+      healthCheckPayload.spec =
+        if spec.healthCheck == null then null else lib.filterAttrs (_: v: v != null) spec.healthCheck;
     };
 
   desiredServers = lib.mapAttrsToList apiServer cfg.mcpServers;
@@ -638,6 +668,9 @@ let
               | request --request POST --data-binary @- "$api_base/api/openapi/integrations/$slug/spec" >/dev/null
           fi
         fi
+
+        jq --compact-output .healthCheckPayload <<<"$spec" \
+          | request --request PUT --data-binary @- "$api_base/api/integrations/$slug/health-check" >/dev/null
 
         sync_token_connection "$spec"
       done < <(jq --compact-output '.openapiSpecs[]' "$desired")
