@@ -131,6 +131,10 @@ in
         tokenHeader = "xi-api-key";
         tokenPrefix = "";
         tokenFile = config.sops.secrets."elevenlabs/api_key".path;
+        healthCheck = {
+          operation = "user.getUserInfo";
+          identityField = "email";
+        };
       };
 
       home.sessionVariables =
