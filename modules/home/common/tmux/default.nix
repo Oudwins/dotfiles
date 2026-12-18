@@ -15,6 +15,10 @@ let
   };
 
   home = config.home.homeDirectory;
+  # Tells droner the calling session, directory and client. Only run-shell
+  # expands formats, so the popups are opened through it.
+  droner = "DRONER_CURRENT=#{q:session_name} DRONER_CWD=#{q:pane_current_path} DRONER_CLIENT=#{q:client_name} droner";
+  dronerPopup = "tmux display-popup -c #{q:client_name} -E -w 80% -h 60% -T droner env ${droner}";
 in {
   home.packages = with pkgs; [ fzf ];
 
@@ -76,6 +80,13 @@ in {
       bind R source-file ~/.config/tmux/tmux.conf \; display-message "Config reloaded..."
       # open tmux sessionizer
       bind-key -n M-k display-popup -E "${home}/dotfiles/scripts/tmux-sessionizer.sh"
+      # droner (Ghostty sends these for cmd+n, cmd+shift+n, cmd+[, cmd+], cmd+enter)
+      bind-key -n M-n run-shell -b "${dronerPopup} launch"
+      bind-key -n M-N run-shell -b "${dronerPopup} launch --here"
+      bind-key -n M-[ run-shell "${droner} prev"
+      bind-key -n M-] run-shell "${droner} next"
+      # Send and next reaches only managed Pi, as Super+Enter
+      bind-key -n C-M-S-Enter if-shell -F "#{&&:#{@droner_id},#{==:#{window_index},1}}" "send-keys -H 1b 5b 31 33 3b 39 75"
 
       ###
       # Plugin Key Bindings

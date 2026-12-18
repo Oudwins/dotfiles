@@ -63,5 +63,16 @@
     keybind = cmd+l=esc:l
     # sessionizer
     keybind = cmd+k=esc:k
+    # droner: launch with or without the current project. New window moves to
+    # cmd+alt+n, full screen stays on cmd+ctrl+f, splits on cmd+alt+arrows.
+    keybind = cmd+n=esc:n
+    keybind = cmd+shift+n=esc:N
+    keybind = cmd+alt+n=new_window
+    # droner send and next. tmux folds ESC[27;9;13~ into Alt+Enter, so send
+    # Ctrl+Alt+Shift+Enter, which it keeps distinct.
+    keybind = cmd+enter=csi:13;8u
+    # adjacent droner thread. Alt+[ in CSI-u: a bare ESC [ starts a CSI sequence.
+    keybind = cmd+[=csi:91;3u
+    keybind = cmd+]=csi:93;3u
   '';
 }
