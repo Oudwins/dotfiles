@@ -56,7 +56,7 @@ in
         allow 100.64.0.0/10;
         allow fd7a:115c:a1e0::/48;
         deny all;
-        proxy_set_header Host $http_host;
+        proxy_set_header Host $host;
         proxy_http_version 1.1;
         proxy_request_buffering off;
         proxy_buffering off;
