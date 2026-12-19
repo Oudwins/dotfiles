@@ -1,37 +1,22 @@
 # The NixOS workstation runs Clips. Vela stores its private recordings.
 {
   config,
-  lib,
-  pkgs,
+  configLib,
   ...
 }:
 
 let
   bucket = "clips";
-  secretKeyFile = "/var/lib/clips/rustfs-secret-key";
   site = "${config.my.server.location}.${config.my.domain}";
 in
 {
-  # Create the key before rustfs-provision loads its systemd credentials.
-  # Only the workstation owner can retrieve it over SSH.
-  system.activationScripts.clips-rustfs-key = lib.stringAfter [ "users" ] ''
-    install -d -m 0711 /var/lib/clips
-    if [ ! -s ${secretKeyFile} ]; then
-      (
-        set -eu
-        umask 077
-        ${lib.getExe pkgs.openssl} rand -hex 20 > ${secretKeyFile}.new
-        chown ${config.my.username} ${secretKeyFile}.new
-        chmod 0400 ${secretKeyFile}.new
-        mv ${secretKeyFile}.new ${secretKeyFile}
-      )
-    fi
-  '';
+  # The workstation reads the same key from this shared file.
+  sops.secrets."clips/rustfs-secret-key".sopsFile = configLib.secretFile "sops/shared/clips.yaml";
 
   services.rustfs = {
     buckets.${bucket} = { };
     users.${bucket} = {
-      inherit secretKeyFile;
+      secretKeyFile = config.sops.secrets."clips/rustfs-secret-key".path;
       policy = {
         Version = "2012-10-17";
         Statement = [
