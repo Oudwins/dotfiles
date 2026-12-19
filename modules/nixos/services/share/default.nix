@@ -108,19 +108,14 @@ in
 
     # Nothing on this machine: nixos-fw is rebuilt on every reload.
     # Nothing private: Docker jumps to DOCKER-USER first for forwarded traffic
-    # and never changes it, so deleting before inserting keeps reloads from
-    # adding duplicates.
+    # and never changes it. The rules are only ever added, never removed on
+    # stop: a reload runs the stop commands too, which would open a gap.
     networking.firewall.extraCommands = ''
       iptables -I nixos-fw -s ${subnet} -m conntrack --ctstate NEW -j nixos-fw-refuse
       iptables -N DOCKER-USER 2>/dev/null || true
       for range in ${private}; do
-        iptables -D DOCKER-USER -s ${subnet} -d "$range" -j DROP 2>/dev/null || true
-        iptables -I DOCKER-USER -s ${subnet} -d "$range" -j DROP
-      done
-    '';
-    networking.firewall.extraStopCommands = ''
-      for range in ${private}; do
-        iptables -D DOCKER-USER -s ${subnet} -d "$range" -j DROP 2>/dev/null || true
+        iptables -C DOCKER-USER -s ${subnet} -d "$range" -j DROP 2>/dev/null ||
+          iptables -I DOCKER-USER -s ${subnet} -d "$range" -j DROP
       done
     '';
   };
