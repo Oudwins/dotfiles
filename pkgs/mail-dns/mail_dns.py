@@ -321,7 +321,8 @@ def check(spec, resolve=doh):
             {key.strip(): value.strip() for key, _, value in (tag.partition("=") for tag in txt_value(d).split(";"))}
             for d in resolve(f"_dmarc.{domain}", "TXT")
         ]
-        tags = [t for t in tags if t.get("v") == "DMARC1"]
+        # The version must be the first tag, or receivers ignore the record.
+        tags = [t for t in tags if next(iter(t.items())) == ("v", "DMARC1")]
         if len(tags) != 1 or tags[0].get("p") not in ("none", "quarantine", "reject"):
             problems.append(f"DMARC {domain}: want one record at _dmarc.{domain} with p=none, quarantine or reject")
 
