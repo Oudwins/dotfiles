@@ -71,14 +71,15 @@ in
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
       path = [ pkgs.jq ];
-      # Logs the node in on its first start; a failed login restarts the unit.
+      # Logs the node in when it needs to; a failed login restarts the unit.
+      # --reset, because `up` refuses to run while a chosen exit node goes unmentioned.
       postStart = ''
         while true; do
           state="$(${tailscale} --socket=${socket} status --json --peers=false 2>/dev/null | jq -r '.BackendState // empty' || true)"
           case "$state" in
             Running) exit 0 ;;
             NeedsLogin)
-              ${tailscale} --socket=${socket} up \
+              ${tailscale} --socket=${socket} up --reset \
                 --auth-key="file:$CREDENTIALS_DIRECTORY/auth-key" --hostname=${config.networking.hostName}-egress
               ;;
           esac
@@ -106,7 +107,9 @@ in
     systemd.services.exit-node-control = {
       description = "Exit node switcher page, API and MCP";
       wantedBy = [ "multi-user.target" ];
-      requires = [ "exit-node-tailscaled.service" ];
+      # Not requires: a failed first login would cancel this start for good,
+      # while the daemon retries and recovers.
+      wants = [ "exit-node-tailscaled.service" ];
       after = [ "exit-node-tailscaled.service" ];
       serviceConfig = serviceConfig // {
         ExecStart = lib.escapeShellArgs [
