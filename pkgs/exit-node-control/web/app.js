@@ -8,7 +8,7 @@ async function request(path, options = {}) {
   return result;
 }
 
-function render({ current, fallback, nodes }) {
+function render({ current, nodes }) {
   byId('current').dataset.state = current ? 'on' : 'off';
   byId('status').textContent = current ? `Exiting via ${current.name}.` : 'Direct from this server.';
   byId('nodes').replaceChildren(...nodes.map((node) => {
@@ -22,14 +22,11 @@ function render({ current, fallback, nodes }) {
     button.disabled = !node.online || node.name === current?.name;
     button.textContent = node.name === current?.name ? 'In use' : node.online ? 'Use' : 'Offline';
     button.addEventListener('click', () => update(node.name));
-    use.append(`${[node.os, node.location].filter(Boolean).join(' · ')} `, button);
+    use.append(`${node.os} `, button);
     row.append(name, use);
     return row;
   }));
   byId('direct').disabled = !current;
-  if (fallback) {
-    byId('feedback').textContent = `${fallback.from} went offline at ${new Date(fallback.at).toLocaleTimeString()}; switched to direct.`;
-  }
 }
 
 async function update(node) {
