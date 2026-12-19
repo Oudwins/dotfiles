@@ -3,7 +3,8 @@ let
   username = "simone";
   passwordSecretName = "users/${username}/hashed_password";
   pubKeys = (lib.filesystem.listFilesRecursive ./keys) ++ [ ../tmx/keys/id_ed25519.pub ];
-in {
+in
+{
   config = {
     sops.secrets."${passwordSecretName}".neededForUsers = true;
 
@@ -16,14 +17,21 @@ in {
       openssh.authorizedKeys.keys = map builtins.readFile pubKeys;
     };
 
-    nix.settings.trusted-users = [ username "root" ];
+    nix.settings.trusted-users = [
+      username
+      "root"
+    ];
 
-    security.sudo.extraRules = [{
-      users = [ username ];
-      commands = [{
-        command = "ALL";
-        options = [ "NOPASSWD" ];
-      }];
-    }];
+    security.sudo.extraRules = [
+      {
+        users = [ username ];
+        commands = [
+          {
+            command = "ALL";
+            options = [ "NOPASSWD" ];
+          }
+        ];
+      }
+    ];
   };
 }

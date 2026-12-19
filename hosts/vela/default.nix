@@ -1,4 +1,11 @@
-{ config, configLib, inputs, lib, pkgs, ... }@args:
+{
+  config,
+  configLib,
+  inputs,
+  lib,
+  pkgs,
+  ...
+}@args:
 
 {
   imports = [
@@ -59,8 +66,9 @@
   sops.secrets."himalaya/password".owner = "executor";
   sops.secrets."bitwarden/env_file".owner = "executor";
   # Hermes reaches Executor's /mcp with the same token.
-  sops.templates."hermes-executor.env".content =
-    "EXECUTOR_MCP_TOKEN=${config.sops.placeholder."executor/token"}\n";
+  sops.templates."hermes-executor.env".content = "EXECUTOR_MCP_TOKEN=${
+    config.sops.placeholder."executor/token"
+  }\n";
   services.hermes-agent = {
     honcho.enable = true;
     environmentFiles = [ config.sops.templates."hermes-executor.env".path ];

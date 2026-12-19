@@ -45,7 +45,7 @@ in
     (pkgs.writeShellApplication {
       name = "${serviceName}-restore";
       # TODO write this script
-      text = '''';
+      text = "";
     })
   ];
 }

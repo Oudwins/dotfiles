@@ -1,4 +1,9 @@
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   serviceName = "mealie";
@@ -6,7 +11,8 @@ let
   mealieBackupDir = "${dataDir}/backups";
   backupDir = "${dataDir}/restic-backups";
   apiTokenFile = config.sops.secrets."mealie/api_token".path;
-in {
+in
+{
   sops.secrets."mealie/api_token" = { };
 
   systemd.tmpfiles.rules = [ "d ${backupDir} 700 root root -" ];
@@ -28,9 +34,7 @@ in {
           --show-error \
           --request POST \
           --header "Authorization: Bearer $token" \
-          http://127.0.0.1:${
-            toString config.services.mealie.port
-          }/api/admin/backups \
+          http://127.0.0.1:${toString config.services.mealie.port}/api/admin/backups \
           > /dev/null
 
         if [ ! -d ${mealieBackupDir} ]; then

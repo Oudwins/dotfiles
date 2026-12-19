@@ -158,9 +158,7 @@ in
           ];
           LoadCredential = lib.concatMap (
             { id, router }:
-            lib.mapAttrsToList (
-              field: file: "${id}-${field}:${file}"
-            ) router.credentials
+            lib.mapAttrsToList (field: file: "${id}-${field}:${file}") router.credentials
           ) routerEntries;
           StateDirectory = "wifi-control";
           StateDirectoryMode = "0700";

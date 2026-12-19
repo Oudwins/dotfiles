@@ -1,9 +1,10 @@
 # sops-nix wiring shared by every server. Each host names its own sops files:
 #   sops.defaultSopsFile = configLib.secretFile "sops/hosts/<name>.yaml";
-{ config
-, lib
-, inputs
-, ...
+{
+  config,
+  lib,
+  inputs,
+  ...
 }:
 {
   imports = [

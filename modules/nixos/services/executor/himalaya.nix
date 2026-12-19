@@ -1,13 +1,21 @@
 # Serves one mail account through `himalaya mcp` as Executor's stdio MCP
 # server `himalaya`. The agent may read, change and send mail.
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   executor = config.services.executor;
   cfg = executor.himalaya;
   login = {
     username = cfg.email;
-    password.command = [ "${pkgs.coreutils}/bin/cat" cfg.passwordFile ];
+    password.command = [
+      "${pkgs.coreutils}/bin/cat"
+      cfg.passwordFile
+    ];
   };
   configFile = (pkgs.formats.toml { }).generate "himalaya.toml" {
     accounts.default = {
@@ -25,23 +33,25 @@ in
   options.services.executor.himalaya = lib.mkOption {
     default = null;
     description = "The mail account Executor serves through himalaya, if any.";
-    type = lib.types.nullOr (lib.types.submodule {
-      options = {
-        email = lib.mkOption {
-          type = lib.types.str;
-          description = "Address of the account, also its IMAP and SMTP login.";
+    type = lib.types.nullOr (
+      lib.types.submodule {
+        options = {
+          email = lib.mkOption {
+            type = lib.types.str;
+            description = "Address of the account, also its IMAP and SMTP login.";
+          };
+          server = lib.mkOption {
+            type = lib.types.str;
+            default = config.my.smtp.host;
+            description = "IMAP and SMTP server of the account.";
+          };
+          passwordFile = lib.mkOption {
+            type = lib.types.str;
+            description = "The account's password, readable by the executor account.";
+          };
         };
-        server = lib.mkOption {
-          type = lib.types.str;
-          default = config.my.smtp.host;
-          description = "IMAP and SMTP server of the account.";
-        };
-        passwordFile = lib.mkOption {
-          type = lib.types.str;
-          description = "The account's password, readable by the executor account.";
-        };
-      };
-    });
+      }
+    );
   };
 
   config = lib.mkIf (executor.enable && cfg != null) {

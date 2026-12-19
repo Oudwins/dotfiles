@@ -3,7 +3,13 @@
 
 {
   home-manager.users.tmx =
-    { config, pkgs, lib, inputs, ... }@args:
+    {
+      config,
+      pkgs,
+      lib,
+      inputs,
+      ...
+    }@args:
     {
       imports = [
         ../../users/tmx/home.nix
@@ -19,38 +25,41 @@
         icon = "mdi-code-braces";
       };
 
-      home.packages = with pkgs;
-        [
-          xclip # clipboard
-          # dotool # virtual keyboard for typing anywhere
-        ];
+      home.packages = with pkgs; [
+        xclip # clipboard
+        # dotool # virtual keyboard for typing anywhere
+      ];
 
-      home.sessionVariables = let
-        home = config.home.homeDirectory;
-        projectParentDirs = [
-          "open_source"
-          "work"
-          "personal"
-          "projects"
-          ".config"
-        ];
-        projects = [ "dotfiles" "nix-secrets" ];
-        obsidianDirs = [ "notes" ];
-      in {
-        TERMINAL = "ghostty";
-        EDITOR = "nvim";
-        CODE_PROJECTS_PARENT_DIRS = builtins.concatStringsSep ":"
-          (map (dir: "${home}/${dir}") projectParentDirs);
-        CODE_PROJECTS =
-          builtins.concatStringsSep ":" (map (dir: "${home}/${dir}") projects);
-        OBSIDIAN_VAULT_DIRS =
-          builtins.concatStringsSep ":" (map (dir: "${home}/${dir}") obsidianDirs);
-        LAUNCHER = "rofi -show drun";
-        DMENU = "rofi -dmenu";
-        SCREENSHOT = "flameshot gui";
-        GTK_THEME = "Adwaita:dark";
-        QT_STYLE_OVERRIDE = lib.mkForce "Fusion";
-        BROWSER = "brave";
-      };
+      home.sessionVariables =
+        let
+          home = config.home.homeDirectory;
+          projectParentDirs = [
+            "open_source"
+            "work"
+            "personal"
+            "projects"
+            ".config"
+          ];
+          projects = [
+            "dotfiles"
+            "nix-secrets"
+          ];
+          obsidianDirs = [ "notes" ];
+        in
+        {
+          TERMINAL = "ghostty";
+          EDITOR = "nvim";
+          CODE_PROJECTS_PARENT_DIRS = builtins.concatStringsSep ":" (
+            map (dir: "${home}/${dir}") projectParentDirs
+          );
+          CODE_PROJECTS = builtins.concatStringsSep ":" (map (dir: "${home}/${dir}") projects);
+          OBSIDIAN_VAULT_DIRS = builtins.concatStringsSep ":" (map (dir: "${home}/${dir}") obsidianDirs);
+          LAUNCHER = "rofi -show drun";
+          DMENU = "rofi -dmenu";
+          SCREENSHOT = "flameshot gui";
+          GTK_THEME = "Adwaita:dark";
+          QT_STYLE_OVERRIDE = lib.mkForce "Fusion";
+          BROWSER = "brave";
+        };
     };
 }

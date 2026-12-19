@@ -1,4 +1,9 @@
-{ config, configLib, lib, ... }:
+{
+  config,
+  configLib,
+  lib,
+  ...
+}:
 
 let
   port = 6167;

@@ -1,4 +1,10 @@
-{ config, configLib, pkgs, lib, ... }:
+{
+  config,
+  configLib,
+  pkgs,
+  lib,
+  ...
+}:
 
 let
   # provider = "openai-api";
@@ -14,7 +20,10 @@ let
   base_url = "https://opencode.ai/zen/go/v1";
   elevenlabsScribeStt = pkgs.writeShellApplication {
     name = "elevenlabs-scribe-stt";
-    runtimeInputs = [ pkgs.curl pkgs.jq ];
+    runtimeInputs = [
+      pkgs.curl
+      pkgs.jq
+    ];
     text = ''
       set -euo pipefail
 
@@ -63,11 +72,17 @@ let
       curl "''${curl_args[@]}" | jq -r '.text // empty'
     '';
   };
-  executorHost =
-    "${config.my.services.executor.subdomain}.${config.my.server.location}.${config.my.domain}";
-in {
-  imports = [ ./matrix.nix ./honcho.nix ../mcp-task-proxy ];
-  sops.secrets."hermes-env" = { format = "yaml"; };
+  executorHost = "${config.my.services.executor.subdomain}.${config.my.server.location}.${config.my.domain}";
+in
+{
+  imports = [
+    ./matrix.nix
+    ./honcho.nix
+    ../mcp-task-proxy
+  ];
+  sops.secrets."hermes-env" = {
+    format = "yaml";
+  };
   users.groups.hermes = { };
   users.users.hermes = {
     isSystemUser = true;
@@ -89,14 +104,18 @@ in {
     # ... rest of config is identical
     environmentFiles = [ config.sops.secrets."hermes-env".path ];
     addToSystemPackages = true;
-    extraDependencyGroups = [ "anthropic" "messaging" "tts-premium" ];
+    extraDependencyGroups = [
+      "anthropic"
+      "messaging"
+      "tts-premium"
+    ];
     mcpServers = {
       executor = {
         url = "https://${executorHost}/mcp";
         headers.Authorization = "Bearer \${EXECUTOR_MCP_TOKEN}";
       };
-    } // lib.mapAttrs (_: instance: { inherit (instance) url; })
-      config.services.mcp-task-proxy.instances;
+    }
+    // lib.mapAttrs (_: instance: { inherit (instance) url; }) config.services.mcp-task-proxy.instances;
     # Delivers mcp-task-proxy task results to the session that started them.
     extraPlugins = [ pkgs.hermes-mcp-tasks ];
 
@@ -189,9 +208,7 @@ in {
         provider = "elevenlabs-scribe";
         providers.elevenlabs-scribe = {
           type = "command";
-          command = "${
-              lib.getExe elevenlabsScribeStt
-            } {input_path} --language {language}";
+          command = "${lib.getExe elevenlabsScribeStt} {input_path} --language {language}";
           format = "txt";
           language = "en";
           model = "scribe_v2";

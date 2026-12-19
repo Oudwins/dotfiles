@@ -1,4 +1,11 @@
-{ config, configLib, inputs, outputs, lib, ... }:
+{
+  config,
+  configLib,
+  inputs,
+  outputs,
+  lib,
+  ...
+}:
 
 {
   imports = [
@@ -26,8 +33,8 @@
     (configLib.relativeToRoot "modules/nixos/services/artifacts")
     (configLib.relativeToRoot "modules/nixos/core/dotfiles-bootstrap.nix")
     ./home.nix
-  ] ++ lib.optional (builtins.pathExists ./hardware-configuration.nix)
-    ./hardware-configuration.nix;
+  ]
+  ++ lib.optional (builtins.pathExists ./hardware-configuration.nix) ./hardware-configuration.nix;
 
   sops.defaultSopsFile = configLib.secretFile "sops/hosts/rizos.yaml";
   # Decrypts tmx's home-manager secrets.
@@ -90,7 +97,12 @@
     loader.efi.canTouchEfiVariables = true;
 
     # NIC drivers are not necessarily included by nixos-generate-config.
-    initrd.availableKernelModules = [ "r8169" "e1000e" "igb" "igc" ];
+    initrd.availableKernelModules = [
+      "r8169"
+      "e1000e"
+      "igb"
+      "igc"
+    ];
   };
 
   my.server.security.level = "intranet";
@@ -115,9 +127,18 @@
   # their file pages) and never pick them as oomd victims. With
   # memory_recursiveprot a unit's MemoryMin only holds if its slice has one.
   systemd.slices.system.sliceConfig.MemoryMin = "512M";
-  systemd.services.sshd.serviceConfig = { MemoryMin = "128M"; ManagedOOMPreference = "omit"; };
-  systemd.services.tailscaled.serviceConfig = { MemoryMin = "128M"; ManagedOOMPreference = "omit"; };
-  systemd.services.systemd-networkd.serviceConfig = { MemoryMin = "128M"; ManagedOOMPreference = "omit"; };
+  systemd.services.sshd.serviceConfig = {
+    MemoryMin = "128M";
+    ManagedOOMPreference = "omit";
+  };
+  systemd.services.tailscaled.serviceConfig = {
+    MemoryMin = "128M";
+    ManagedOOMPreference = "omit";
+  };
+  systemd.services.systemd-networkd.serviceConfig = {
+    MemoryMin = "128M";
+    ManagedOOMPreference = "omit";
+  };
 
   # A crashing qemu dumped 10+ GB to the encrypted disk for 20 minutes during
   # the memory crisis. Skip cores that large.

@@ -1,11 +1,16 @@
-{ config, configLib, lib, pkgs, ... }:
+{
+  config,
+  configLib,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   cfg = config.services.firecrawl;
   serviceName = "firecrawl";
   networkName = "${serviceName}_network";
-  host =
-    "${config.my.services.firecrawl.subdomain}.${config.my.server.location}.${config.my.domain}";
+  host = "${config.my.services.firecrawl.subdomain}.${config.my.server.location}.${config.my.domain}";
   docker = config.virtualisation.oci-containers.backend;
   dockerBin = "${pkgs.${docker}}/bin/${docker}";
   upstreamOpenapi = pkgs.fetchurl {
@@ -76,19 +81,22 @@ in
     systemd.tmpfiles.rules = [ "d ${cfg.dataDir}/postgres 0777 root root - -" ];
 
     systemd.services =
-      lib.genAttrs ([
-        "${serviceName}-playwright"
-        "${serviceName}-redis"
-        "${serviceName}-rabbitmq"
-        "${serviceName}-postgres"
-      ]
-      ++ lib.optional searxng "searxng"
-      )
-        (_: networkDependency)
+      lib.genAttrs (
+        [
+          "${serviceName}-playwright"
+          "${serviceName}-redis"
+          "${serviceName}-rabbitmq"
+          "${serviceName}-postgres"
+        ]
+        ++ lib.optional searxng "searxng"
+      ) (_: networkDependency)
       // {
         "${serviceName}-network" = {
           description = "Create Docker network for ${serviceName}";
-          after = [ "docker.service" "docker.socket" ];
+          after = [
+            "docker.service"
+            "docker.socket"
+          ];
           requires = [ "docker.service" ];
           serviceConfig.Type = "oneshot";
           script = ''
@@ -228,7 +236,10 @@ in
     }
     // lib.optionalAttrs searxng { searxng.networks = [ networkName ]; };
 
-    networking.firewall.allowedTCPPorts = [ 80 443 ];
+    networking.firewall.allowedTCPPorts = [
+      80
+      443
+    ];
 
     services.nginx.virtualHosts."${host}" = {
       useACMEHost = "${config.my.server.location}.${config.my.domain}";

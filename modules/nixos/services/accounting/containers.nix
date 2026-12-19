@@ -1,12 +1,17 @@
-{ config, configLib, pkgs, lib, ... }:
+{
+  config,
+  configLib,
+  pkgs,
+  lib,
+  ...
+}:
 
 let
   serviceName = "acc";
   # Tailscale hostname for the container (will appear in your tailnet)
   tailscaleHostname = "${config.my.server.location}${serviceName}";
   # The domain that host nginx expects for the Manager.io virtualhost
-  managerDomain =
-    "${config.my.services.manager.subdomain}.${config.my.server.location}.${config.my.domain}";
+  managerDomain = "${config.my.services.manager.subdomain}.${config.my.server.location}.${config.my.domain}";
   # Data directory for persistent storage
   dataDir = "${config.my.services.baseDataDir}/${serviceName}";
   # Tailscale image - use a stable version
@@ -31,7 +36,8 @@ let
   #        v (HTTPS on port 443, Host: ${managerDomain})
   # [Host Nginx] --> [Manager.io service]
   #######################################
-in {
+in
+{
 
   imports = [ (configLib.relativeToRoot "modules/nixos/services/containers") ];
 
@@ -106,9 +112,7 @@ in {
       volumes = [
         "${dataDir}/tailscale:/var/lib/tailscale"
         # Use existing tailscale auth key secret
-        "${
-          config.sops.secrets."tailscale/auth_key".path
-        }:/run/secrets/tailscale_auth_key:ro"
+        "${config.sops.secrets."tailscale/auth_key".path}:/run/secrets/tailscale_auth_key:ro"
       ];
     };
 

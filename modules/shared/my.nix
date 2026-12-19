@@ -6,10 +6,12 @@
 let
   inherit (lib) mkOption types;
 
-  str = default: mkOption {
-    type = types.str;
-    inherit default;
-  };
+  str =
+    default:
+    mkOption {
+      type = types.str;
+      inherit default;
+    };
   required = mkOption { type = types.str; };
   subdomains = lib.mapAttrs (_: default: { subdomain = str default; });
 in

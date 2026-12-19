@@ -1,18 +1,27 @@
-{ config, pkgs, lib, ... }:
+{
+  config,
+  pkgs,
+  lib,
+  ...
+}:
 
 let
   isLinux = pkgs.stdenv.hostPlatform.isLinux;
   # isDarwin = pkgs.stdenv.isDarwin;
   # On NixOS we use unstable overlay, on Darwin pkgs is already unstable
   neovimPkg = if pkgs ? unstable then pkgs.unstable.neovim else pkgs.neovim;
-in {
-  home.packages = with pkgs;
+in
+{
+  home.packages =
+    with pkgs;
     [
       # agents
       gh # used to auto create PRs
       # nvim
       neovimPkg
       nil
+      # conform formats Nix with this; `just lint` checks with the same package
+      nixfmt
       fd
       unzip
       ripgrep
@@ -38,7 +47,8 @@ in {
       # Rust (require for some nvim pkgs)
       rustc
       cargo
-    ] ++ lib.optionals isLinux [ xclip ];
+    ]
+    ++ lib.optionals isLinux [ xclip ];
 
   programs.neovim.extraPackages = [
     "gcc"
@@ -53,7 +63,8 @@ in {
     "markdownlint-cli"
     "icu"
     "nixd"
-  ] ++ lib.optionals isLinux [ "xclip" ];
+  ]
+  ++ lib.optionals isLinux [ "xclip" ];
 
   # This makes it so telescope never ignores env files in search
   home.file.".ignore" = {

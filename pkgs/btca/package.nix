@@ -1,4 +1,9 @@
-{ lib, fetchurl, makeWrapper, stdenvNoCC, }:
+{
+  lib,
+  fetchurl,
+  makeWrapper,
+  stdenvNoCC,
+}:
 
 let
   pname = "btca";
@@ -6,18 +11,20 @@ let
 
   src = fetchurl {
     url = "https://registry.npmjs.org/${pname}/-/${pname}-${version}.tgz";
-    hash =
-      "sha512-NnVCMCs9EPtVjJyB1sRa2T940eUVVtqulvktfYwMeI6THzCNo8w7OqhUyHnJ+SUWSF5WKUX4Dh1gyxdyd+/DLQ==";
+    hash = "sha512-NnVCMCs9EPtVjJyB1sRa2T940eUVVtqulvktfYwMeI6THzCNo8w7OqhUyHnJ+SUWSF5WKUX4Dh1gyxdyd+/DLQ==";
   };
 
-  binaryName = {
-    x86_64-linux = "btca-linux-x64";
-    aarch64-linux = "btca-linux-arm64";
-    x86_64-darwin = "btca-darwin-x64";
-    aarch64-darwin = "btca-darwin-arm64";
-  }.${stdenvNoCC.hostPlatform.system} or (throw
-    "Unsupported system for btca: ${stdenvNoCC.hostPlatform.system}");
-in stdenvNoCC.mkDerivation {
+  binaryName =
+    {
+      x86_64-linux = "btca-linux-x64";
+      aarch64-linux = "btca-linux-arm64";
+      x86_64-darwin = "btca-darwin-x64";
+      aarch64-darwin = "btca-darwin-arm64";
+    }
+    .${stdenvNoCC.hostPlatform.system}
+      or (throw "Unsupported system for btca: ${stdenvNoCC.hostPlatform.system}");
+in
+stdenvNoCC.mkDerivation {
   inherit pname version src;
 
   nativeBuildInputs = [ makeWrapper ];
@@ -39,13 +46,16 @@ in stdenvNoCC.mkDerivation {
   '';
 
   meta = {
-    description =
-      "CLI for asking questions about technologies using Better Context";
+    description = "CLI for asking questions about technologies using Better Context";
     homepage = "https://btca.dev";
     license = lib.licenses.mit;
     mainProgram = pname;
-    platforms =
-      [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
+    platforms = [
+      "x86_64-linux"
+      "aarch64-linux"
+      "x86_64-darwin"
+      "aarch64-darwin"
+    ];
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
     maintainers = [ ];
   };
