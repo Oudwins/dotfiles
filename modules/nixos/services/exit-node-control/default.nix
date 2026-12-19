@@ -71,7 +71,8 @@ in
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
       path = [ pkgs.jq ];
-      # Logs the node in when it needs to; a failed login restarts the unit.
+      # Logs the node in when the unit starts and it needs to; a failed login
+      # restarts the unit.
       # --reset, because `up` refuses to run while a chosen exit node goes unmentioned.
       postStart = ''
         while true; do
