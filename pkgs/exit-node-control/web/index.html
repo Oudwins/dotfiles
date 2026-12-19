@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f4ed">
+  <title>Nifilheim · Exit node</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div>nifilheim <span>/ network</span></div>
+      <button id="refresh" type="button">
+        <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M21 11a9 9 0 1 0-2 7M21 4v7h-7"/>
+        </svg>
+        Refresh
+      </button>
+    </header>
+    <div class="route">
+      <svg class="globe" viewBox="0 0 200 160" aria-hidden="true">
+        <g transform="rotate(22 108 93)" stroke="#79ae92">
+          <circle cx="108" cy="93" r="78"/>
+          <ellipse cx="108" cy="93" rx="58" ry="78"/>
+          <ellipse cx="108" cy="93" rx="30" ry="78"/>
+          <path d="M108 15v156M30 93h156M36 63q72 13 144 0M54 37q54 14 108 0M36 123q72-13 144 0M54 149q54-14 108 0"/>
+        </g>
+        <g stroke="#d1f59e" stroke-width="2">
+          <path d="M47 113C6 145 0 114 70 70S218 7 162 61" stroke-dasharray="4 6"/>
+          <circle cx="47" cy="113" r="5" fill="#d1f59e"/>
+          <circle cx="162" cy="61" r="5" fill="#d1f59e"/>
+        </g>
+      </svg>
+      <div id="status" aria-live="polite" aria-atomic="true">
+        <span id="label">Hermes web route</span>
+        <strong id="current">Checking…</strong>
+      </div>
+    </div>
+    <div id="feedback" role="status"></div>
+    <h1>Choose an exit node</h1>
+    <div id="nodes"></div>
+    <template id="choice">
+      <button type="button">
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+          <path class="server" d="M3 3h18v7H3zM3 14h18v7H3zM7 6.5h1M7 17.5h1"/>
+          <path class="direct" d="M4 20 20 4M7 4h13v13"/>
+        </svg>
+        <span><b></b><small></small></span>
+        <span class="action"></span>
+      </button>
+    </template>
+    <footer>If a node goes offline, Hermes switches to direct. Everything else on this server stays direct.</footer>
+  </main>
+</body>
+</html>

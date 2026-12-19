@@ -30,6 +30,8 @@
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent/artifacts.nix")
     # A desktop for Hermes's browser, watched from https://hermes.vela.<domain>
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent/screen.nix")
+    # Hermes searches and browses from the exit node picked at exitnode.vela.<domain>
+    (configLib.relativeToRoot "modules/nixos/services/hermes-agent/exit-node.nix")
     (configLib.relativeToRoot "modules/nixos/services/whatsapp-mcp")
     (configLib.relativeToRoot "modules/nixos/services/executor")
     (configLib.relativeToRoot "modules/nixos/services/firecrawl")
