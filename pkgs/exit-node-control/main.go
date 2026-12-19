@@ -21,7 +21,6 @@ func main() {
 	socket := flag.String("socket", "", "LocalAPI socket of the tailscaled to control")
 	cli := flag.String("tailscale", "tailscale", "tailscale CLI")
 	publicURL := flag.String("public-url", "", "public origin of the page")
-	every := flag.Duration("check-interval", time.Minute, "how often to check whether the exit node went offline")
 	flag.Parse()
 	if *socket == "" {
 		slog.Error("--socket is required")
@@ -31,7 +30,7 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 	c := &controller{tailnet: tailscale{cli: *cli, socket: *socket}}
-	go c.watch(ctx, *every)
+	go c.watch(ctx, time.Minute)
 
 	server := &http.Server{Handler: c.handler(strings.TrimRight(*publicURL, "/")), ReadHeaderTimeout: 5 * time.Second}
 	listener, err := net.Listen("tcp", *listen)

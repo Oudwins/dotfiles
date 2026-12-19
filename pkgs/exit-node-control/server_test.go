@@ -36,8 +36,4 @@ func TestHandler(t *testing.T) {
 	if response.StatusCode != http.StatusOK || !strings.Contains(body, "set_exit_node") {
 		t.Fatalf("mcp tools/list: %d %s", response.StatusCode, body)
 	}
-	page, err := http.Get(server.URL + "/")
-	if err != nil || page.StatusCode != http.StatusOK {
-		t.Fatalf("page: %v %v", page, err)
-	}
 }

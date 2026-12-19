@@ -11,20 +11,17 @@ import (
 
 // The subset of `tailscale status --json` the controller reads.
 type status struct {
-	BackendState   string
-	Peer           map[string]peer
-	ExitNodeStatus *struct{ Online bool }
+	BackendState string
+	Peer         map[string]peer
 }
 
 type peer struct {
-	HostName       string
 	DNSName        string
 	OS             string
 	TailscaleIPs   []string
 	Online         bool
 	ExitNode       bool
 	ExitNodeOption bool
-	Location       *struct{ Country, City string }
 }
 
 // name is the node's MagicDNS label, unique in the tailnet unlike HostName.

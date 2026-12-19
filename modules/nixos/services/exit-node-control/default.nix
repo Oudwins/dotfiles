@@ -3,6 +3,9 @@
 # node's exit node, which exit-node-control switches from a web page and over
 # MCP. The host's own tailscaled keeps advertising itself as an exit node, which
 # Tailscale forbids together with using one.
+#
+# The node logs in with the host's auth key, so the tailnet ACL must let that
+# key's tags use exit nodes (autogroup:internet); otherwise no node is listed.
 {
   config,
   configLib,
@@ -17,6 +20,14 @@ let
   tailscale = lib.getExe config.services.tailscale.package;
   user = "exit-node-control";
   socket = "/run/${user}/tailscaled.sock";
+  tailscalePort = 41642;
+  allowedNetworks = [
+    "127.0.0.1"
+    "::1"
+    "192.168.1.0/24"
+    "100.64.0.0/10"
+    "fd7a:115c:a1e0::/48"
+  ];
   serviceConfig = {
     User = user;
     Group = user;
@@ -24,6 +35,7 @@ let
     ProtectSystem = "strict";
     ProtectHome = true;
     PrivateTmp = true;
+    Restart = "on-failure";
   };
 in
 {
@@ -40,33 +52,6 @@ in
       type = lib.types.port;
       default = 1056;
       description = "Port of the HTTP proxy, on every interface; the firewall decides who reaches it.";
-    };
-    tailscalePort = lib.mkOption {
-      type = lib.types.port;
-      default = 41642;
-      description = "UDP port of the second tailscaled, opened for direct connections to exit nodes.";
-    };
-    hostname = lib.mkOption {
-      type = lib.types.str;
-      default = "${config.networking.hostName}-egress";
-      description = "The node's name in the tailnet.";
-    };
-    authKeyFile = lib.mkOption {
-      type = lib.types.path;
-      default = config.services.tailscale.authKeyFile;
-      defaultText = lib.literalExpression "config.services.tailscale.authKeyFile";
-      description = "Tailscale auth key the node first logs in with.";
-    };
-    proxy = lib.mkOption {
-      type = lib.types.str;
-      readOnly = true;
-      default = "http://127.0.0.1:${toString cfg.proxyPort}";
-      description = "The proxy as host processes reach it.";
-    };
-    mcpUrl = lib.mkOption {
-      type = lib.types.str;
-      readOnly = true;
-      default = "http://127.0.0.1:${toString cfg.port}/mcp";
     };
   };
 
@@ -85,54 +70,44 @@ in
       wantedBy = [ "multi-user.target" ];
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
-      serviceConfig = serviceConfig // {
-        ExecStart = lib.escapeShellArgs [
-          "${config.services.tailscale.package}/bin/tailscaled"
-          "--tun=userspace-networking"
-          "--statedir=/var/lib/${user}"
-          "--socket=${socket}"
-          "--port=${toString cfg.tailscalePort}"
-          "--outbound-http-proxy-listen=0.0.0.0:${toString cfg.proxyPort}"
-        ];
-        StateDirectory = user;
-        StateDirectoryMode = "0700";
-        RuntimeDirectory = user;
-        Restart = "on-failure";
-      };
-    };
-
-    systemd.services.exit-node-tailscaled-login = {
-      description = "Log exit-node-control's Tailscale node in";
-      wantedBy = [ "multi-user.target" ];
-      requires = [ "exit-node-tailscaled.service" ];
-      after = [ "exit-node-tailscaled.service" ];
       path = [ pkgs.jq ];
-      serviceConfig = serviceConfig // {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        LoadCredential = "auth-key:${cfg.authKeyFile}";
-        TimeoutStartSec = 120;
-      };
-      script = ''
+      # Logs the node in on its first start; a failed login restarts the unit.
+      postStart = ''
         while true; do
           state="$(${tailscale} --socket=${socket} status --json --peers=false 2>/dev/null | jq -r '.BackendState // empty' || true)"
           case "$state" in
             Running) exit 0 ;;
             NeedsLogin)
               ${tailscale} --socket=${socket} up \
-                --auth-key="file:$CREDENTIALS_DIRECTORY/auth-key" --hostname=${lib.escapeShellArg cfg.hostname}
+                --auth-key="file:$CREDENTIALS_DIRECTORY/auth-key" --hostname=${config.networking.hostName}-egress
               ;;
           esac
           sleep 1
         done
       '';
+      serviceConfig = serviceConfig // {
+        ExecStart = lib.escapeShellArgs [
+          "${config.services.tailscale.package}/bin/tailscaled"
+          "--tun=userspace-networking"
+          "--statedir=/var/lib/${user}"
+          "--socket=${socket}"
+          "--port=${toString tailscalePort}"
+          "--outbound-http-proxy-listen=0.0.0.0:${toString cfg.proxyPort}"
+        ];
+        LoadCredential = "auth-key:${config.services.tailscale.authKeyFile}";
+        TimeoutStartSec = 120;
+        RestartSec = 10;
+        StateDirectory = user;
+        StateDirectoryMode = "0700";
+        RuntimeDirectory = user;
+      };
     };
 
     systemd.services.exit-node-control = {
       description = "Exit node switcher page, API and MCP";
       wantedBy = [ "multi-user.target" ];
-      wants = [ "exit-node-tailscaled-login.service" ];
-      after = [ "exit-node-tailscaled-login.service" ];
+      requires = [ "exit-node-tailscaled.service" ];
+      after = [ "exit-node-tailscaled.service" ];
       serviceConfig = serviceConfig // {
         ExecStart = lib.escapeShellArgs [
           (lib.getExe pkgs.exit-node-control)
@@ -141,11 +116,10 @@ in
           "--tailscale=${tailscale}"
           "--public-url=https://${host}"
         ];
-        Restart = "on-failure";
       };
     };
 
-    networking.firewall.allowedUDPPorts = [ cfg.tailscalePort ];
+    networking.firewall.allowedUDPPorts = [ tailscalePort ];
 
     services.nginx.virtualHosts.${host} = {
       useACMEHost = "${config.my.server.location}.${config.my.domain}";
@@ -153,6 +127,10 @@ in
       locations."/" = {
         proxyPass = "http://127.0.0.1:${toString cfg.port}";
         recommendedProxySettings = true;
+        extraConfig = ''
+          ${lib.concatMapStrings (network: "allow ${network};\n") allowedNetworks}
+          deny all;
+        '';
       };
     };
 

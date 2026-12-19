@@ -74,7 +74,7 @@ func (c *controller) mcpHandler() http.Handler {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "set_exit_node",
 		Description: "Send web traffic out through another tailnet node, so sites see that node's location. " +
-			"If the node goes offline, traffic switches back to direct and list_exit_nodes reports a fallback.",
+			"If the node goes offline, traffic switches back to direct.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in setIn) (*mcp.CallToolResult, state, error) {
 		result, err := c.use(ctx, in.Node)
 		return nil, result, err

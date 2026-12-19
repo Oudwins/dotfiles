@@ -51,28 +51,28 @@ func TestUseSetsByIPAndRejectsOthers(t *testing.T) {
 	}
 }
 
-func TestClearOfflineFallsBackToDirect(t *testing.T) {
+func TestClearUnusableFallsBackToDirect(t *testing.T) {
 	fake := newFake()
 	c := &controller{tailnet: fake}
-	if _, err := c.use(t.Context(), "laptop"); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.clearOffline(t.Context()); err != nil || len(fake.set) != 1 {
-		t.Fatalf("online exit node cleared: %v %v", err, fake.set)
-	}
-	laptop := fake.st.Peer["a"]
-	laptop.Online = false
-	fake.st.Peer["a"] = laptop
-	if err := c.clearOffline(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	result, _ := c.state(t.Context())
-	if result.Current != nil || result.Fallback == nil || result.Fallback.From != "laptop" {
-		t.Fatalf("no fallback: %+v", result)
-	}
-	laptop.Online = true
-	fake.st.Peer["a"] = laptop
-	if result, _ := c.use(t.Context(), "laptop"); result.Fallback != nil {
-		t.Fatalf("fallback kept after a new choice: %+v", result)
+	for _, unusable := range []func(*peer){
+		func(p *peer) { p.Online = false },
+		func(p *peer) { p.ExitNodeOption = false },
+	} {
+		fake.st.Peer["a"] = newFake().st.Peer["a"]
+		if _, err := c.use(t.Context(), "laptop"); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.clearUnusable(t.Context()); err != nil || fake.set[len(fake.set)-1] != "100.1.1.1" {
+			t.Fatalf("usable exit node cleared: %v %v", err, fake.set)
+		}
+		laptop := fake.st.Peer["a"]
+		unusable(&laptop)
+		fake.st.Peer["a"] = laptop
+		if err := c.clearUnusable(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if result, _ := c.state(t.Context()); result.Current != nil {
+			t.Fatalf("still exiting via an unusable node: %+v", result)
+		}
 	}
 }
