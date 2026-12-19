@@ -49,7 +49,15 @@ in
       proxyPass = "http://127.0.0.1:${toString port}";
       proxyWebsockets = true;
       recommendedProxySettings = true;
+      # Make Ctrl/Cmd+V paste into the screen (screen-paste.js). sub_filter
+      # needs the page uncompressed; the Webapp's CSP allows 'self' scripts.
+      extraConfig = ''
+        proxy_set_header Accept-Encoding "";
+        sub_filter '</head>' '<script src="/hermes-screen-paste.js"></script></head>';
+        sub_filter_once on;
+      '';
     };
+    locations."= /hermes-screen-paste.js".alias = ./screen-paste.js;
   };
 
   my.dashboard.services.hermes = {
