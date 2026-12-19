@@ -9,6 +9,9 @@
 //     versions and threads, and comments.
 //   - /_index: the index page, the site's front page.
 //   - /_view/…: the wrapper page, the toolbar around an iframe of the raw site.
+//   - /_api/<id>/shares…: the toolbar's temporary public links to a version,
+//     started, listed and revoked by the same Tailscale login through the
+//     share service (share.go).
 //   - /_latest/… and /_bridge.js: for the raw site, a redirect to an
 //     artifact's latest version and the script nginx adds to its HTML pages.
 //
@@ -85,6 +88,8 @@ type server struct {
 	tailscale *http.Client
 	// Serialises changes to state files.
 	mu sync.Mutex
+	// The share service's API (nil: sharing is off).
+	shareAPI *http.Client
 }
 
 type version struct {
@@ -147,6 +152,7 @@ func serve(args []string) error {
 	rawURL := flags.String("raw-url", "", "URL of the site serving artifact files")
 	expireDays := flags.Int("expire-days", 180, "days the bucket keeps a version's files")
 	tailscaleSocket := flags.String("tailscale-socket", "/run/tailscale/tailscaled.sock", "tailscaled's socket, to name who publishes")
+	shareSocket := flags.String("share-socket", "", "the share service's socket, for the toolbar's public links (default: sharing is off)")
 	flags.Parse(args)
 
 	target, err := url.Parse(*endpoint)
@@ -164,6 +170,9 @@ func serve(args []string) error {
 		// Uploads go to a local S3 endpoint; never through a proxy from the environment.
 		client:    &http.Client{Transport: &http.Transport{Proxy: nil}},
 		tailscale: unixClient(*tailscaleSocket),
+	}
+	if *shareSocket != "" {
+		s.shareAPI = shareClient(*shareSocket)
 	}
 	for flagValue, host := range map[string]*string{*publicURL: &s.appHost, *rawURL: &s.rawHost} {
 		parsed, err := url.Parse(flagValue)
@@ -318,6 +327,13 @@ func (s *server) serveAPI(w http.ResponseWriter, r *http.Request, rest string) e
 		}
 		return writeJSON(w, s.present(state))
 	}
+	if r.Method == http.MethodGet && tail == "shares" {
+		listed, err := s.shares(r, id)
+		if err != nil {
+			return err
+		}
+		return writeJSON(w, listed)
+	}
 	if r.Method != http.MethodPost {
 		return errStatus(http.StatusMethodNotAllowed, "only GET and POST")
 	}
@@ -364,6 +380,28 @@ func (s *server) serveAPI(w http.ResponseWriter, r *http.Request, rest string) e
 		return writeJSON(w, created)
 	case len(parts) == 3 && parts[0] == "threads":
 		return s.changeThread(w, r, id, parts[1], parts[2], login)
+	case tail == "shares":
+		var body struct {
+			Version int `json:"version"`
+			Hours   int `json:"hours"`
+		}
+		if err := readJSON(r, &body); err != nil {
+			return err
+		}
+		created, err := s.startShare(r, id, body.Version, body.Hours, login)
+		if err != nil {
+			return err
+		}
+		return writeJSON(w, created)
+	case len(parts) == 3 && parts[0] == "shares" && parts[2] == "revoke":
+		if err := s.revokeShare(r, id, parts[1]); err != nil {
+			return err
+		}
+		listed, err := s.shares(r, id)
+		if err != nil {
+			return err
+		}
+		return writeJSON(w, listed)
 	}
 	return errStatus(http.StatusNotFound, "unknown request %s %s", r.Method, r.URL.Path)
 }
@@ -430,7 +468,7 @@ func (s *server) serveView(w http.ResponseWriter, r *http.Request, rest string) 
 		"ID": id,
 		"Config": map[string]any{
 			"id": id, "path": page, "latest": state.Latest,
-			"appHost": s.appHost, "rawHost": s.rawHost,
+			"appHost": s.appHost, "rawHost": s.rawHost, "sharing": s.shareAPI != nil,
 		},
 	})
 }

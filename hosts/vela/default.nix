@@ -35,6 +35,8 @@
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent")
     # Hermes publishes with `artifact publish`, to artifacts.vela.<domain>
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent/artifacts.nix")
+    # The toolbar's Share: temporary public links for someone off the tailnet
+    (configLib.relativeToRoot "modules/nixos/services/artifacts/sharing.nix")
     # A desktop for Hermes's browser, watched from https://hermes.vela.<domain>
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent/screen.nix")
     # Hermes searches and browses from the exit node picked at exitnode.vela.<domain>

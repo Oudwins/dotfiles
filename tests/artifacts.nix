@@ -5,7 +5,8 @@
 # reading through it, and headless Chromium commenting on an artifact in the
 # toolbar and browsing the gallery as a Tailscale user (stand-ins for
 # tailscale-nginx-auth and tailscaled name people and machines). Run from
-# the repo root; the screenshots land in result/shots:
+# the repo root; a stand-in for cloudflared covers the toolbar's Share. The
+# screenshots land in result/shots:
 #
 #   nix build -L --impure --expr 'import ./tests/artifacts.nix { }'
 {
@@ -20,7 +21,7 @@ let
   };
   inherit (pkgs) lib;
   configLib = import ../lib {
-    inherit lib;
+    inherit lib configLib;
     inherit (flake.inputs) secrets;
   };
   host = "artifacts.r.test";
@@ -121,6 +122,38 @@ let
     server = Server("", LocalAPI, bind_and_activate=False)
     server.socket = socket.socket(fileno=3)
     server.serve_forever()
+  '';
+  # Stands in for `cloudflared tunnel --url <origin>` in the share container:
+  # announces a quick tunnel at a new random hostname and, as Cloudflare's
+  # edge would, forwards what reaches the container's port 8443 to the origin
+  # on its loopback, until it's stopped.
+  fakeTunnel = pkgs.writers.writePython3Bin "cloudflared" { } ''
+    import random
+    import socket
+    import sys
+    import threading
+    import urllib.parse
+
+    origin = urllib.parse.urlsplit(sys.argv[-1])
+    listener = socket.create_server(("0.0.0.0", 8443))
+
+
+    def pipe(source, target):
+        try:
+            while data := source.recv(65536):
+                target.sendall(data)
+            target.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+
+
+    host = f"fake-{random.randrange(16 ** 8):08x}.trycloudflare.com"
+    print(f"INF |  https://{host}  |", file=sys.stderr, flush=True)
+    while True:
+        client, _ = listener.accept()
+        upstream = socket.create_connection((origin.hostname, origin.port))
+        for ends in [(client, upstream), (upstream, client)]:
+            threading.Thread(target=pipe, args=ends, daemon=True).start()
   '';
   browser = pkgs.python3.withPackages (ps: [ ps.playwright ]);
   # Comments on an artifact in the toolbar, as a person would, and checks what
@@ -231,6 +264,65 @@ let
         assert not errors, errors
         browser.close()
   '';
+  # Shares version 1 of an artifact from the toolbar, opens the link as a
+  # guest would, through the fake tunnel, then revokes it. Takes the
+  # artifact's ID and the share container's address.
+  shareInBrowser = pkgs.writeText "share-in-browser.py" ''
+    import pathlib
+    import re
+    import sys
+
+    from playwright.sync_api import Error, expect, sync_playwright
+
+    site, container = sys.argv[1:]
+    shots = pathlib.Path("/tmp/shots")
+    shots.mkdir(exist_ok=True)
+
+
+    def at_origin(url):
+        token = re.fullmatch(r"https://fake-[0-9a-f]{8}\.trycloudflare\.com/([0-9a-f]{32})/.*", url).group(1)
+        return f"http://{container}:8443/{token}/"
+
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 720})
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(f"http://${host}/{site}/?v=1")
+        expect(page.locator("#toolbar")).to_contain_text("v1")
+        page.get_by_role("button", name="Share", exact=True).click()
+        menu = page.locator("#share")
+        expect(menu.get_by_label("Expires after")).to_have_value("72")
+        menu.get_by_label("Expires after").select_option("24")
+        menu.get_by_role("button", name="Create link").click()
+        link = menu.locator("[data-share]")
+        expect(link).to_have_count(1)
+        expect(link).to_contain_text("v1")
+        expect(link).to_contain_text("expires in 23h")
+        url = link.locator("input").input_value()
+        link.get_by_role("button", name="Copy").click()
+        expect(link.get_by_role("button", name="Copied")).to_be_visible()
+        page.screenshot(path=shots / "5-share.png")
+
+        # A guest gets version 1, without the toolbar or a login.
+        guest = browser.new_page()
+        guest.goto(at_origin(url))
+        expect(guest.locator("#target")).to_contain_text("38%")
+        assert guest.locator("#toolbar").count() == 0
+        assert "_bridge.js" not in guest.content()
+
+        # Revoked, it's gone at once: a 404, or no tunnel once it was the last.
+        link.get_by_role("button", name="Revoke").click()
+        expect(link).to_have_count(0)
+        try:
+            response = guest.goto(at_origin(url))
+            assert response.status == 404, response.status
+        except Error as error:
+            assert "ERR_CONNECTION_REFUSED" in str(error), error
+        assert not errors, errors
+        browser.close()
+  '';
   # Browses the gallery at / as a person would. Takes the IDs it should list.
   galleryInBrowser = pkgs.writeText "gallery-in-browser.py" ''
     import pathlib
@@ -308,7 +400,7 @@ pkgs.testers.runNixOSTest {
   nodes.machine = {
     imports = [
       ../modules/shared/my.nix
-      ../modules/nixos/services/artifacts
+      ../modules/nixos/services/artifacts/sharing.nix
       flake.inputs.sops-nix.nixosModules.sops
     ];
     # Declared by roles/server on real hosts.
@@ -318,6 +410,15 @@ pkgs.testers.runNixOSTest {
       my.server.location = "r";
       my.tailnet = "test.ts.net";
       virtualisation.memorySize = 4096;
+      # Room for the share container's image.
+      virtualisation.diskSize = 4096;
+      # Otherwise dhcpcd takes each new container interface and rewrites
+      # resolv.conf under the browser.
+      networking.dhcpcd.denyInterfaces = [
+        "veth*"
+        "br-*"
+        "docker*"
+      ];
       services.tailscaleAuth.package = fakeTailscaleAuth;
       services.tailscale.enable = lib.mkForce false;
       systemd.sockets.fake-tailscaled = {
@@ -344,6 +445,7 @@ pkgs.testers.runNixOSTest {
         RUSTFS_SCANNER_START_DELAY_SECS = "1";
         RUSTFS_DATA_USAGE_UPDATE_DIR_CYCLES = "1";
       };
+      services.share.tunnelPackage = fakeTunnel;
       # Covers provisioning a bucket without a policy or lifecycle rules.
       services.rustfs.buckets.private = { };
 
@@ -563,6 +665,93 @@ pkgs.testers.runNixOSTest {
         )
         review = publish("/tmp/Review")
         machine.succeed(f"python3 ${commentInBrowser} {review} /tmp/Review >&2")
+
+    def code(target, flags=""):
+        return machine.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' --max-time 3 {flags} '{target}' || true").strip()
+
+    with subtest("the share container is locked down and reaches only the internet"):
+        machine.wait_for_unit("docker-share.service")
+        machine.wait_until_succeeds("test -S /run/share/api.sock", timeout=60)
+        inspect = json.loads(machine.succeed("docker inspect share"))[0]
+        settings = inspect["HostConfig"]
+        assert settings["ReadonlyRootfs"] and settings["CapDrop"] == ["ALL"] and not settings["PortBindings"], settings
+        assert "no-new-privileges" in settings["SecurityOpt"] and inspect["Config"]["User"].startswith("65534:"), inspect
+        network = inspect["NetworkSettings"]["Networks"]["share"]
+        container, gateway = network["IPAddress"], network["Gateway"]
+        inside = f"nsenter -t {inspect['State']['Pid']} -n"
+        # Nothing on this machine, though it answers from here.
+        assert code(f"http://{ip}/", "-H 'Host: ${host}'") == "200"
+        for target in [f"http://{ip}/", f"http://{gateway}/"]:
+            assert machine.succeed(f"{inside} curl -s -o /dev/null -w '%{{http_code}}' --max-time 3 {target} || true").strip() == "000", target
+        # Nor the tailnet or private networks.
+        subnet = machine.succeed("docker network inspect share -f '{{(index .IPAM.Config 0).Subnet}}'").strip()
+        rules = machine.succeed("iptables -S DOCKER-USER")
+        for private in ["100.64.0.0/10", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16"]:
+            assert f"-s {subnet} -d {private} -j DROP" in rules, rules
+        # The API is only for the share group; the origin only for the tunnel.
+        assert machine.succeed("setpriv --reuid=12345 --regid=12345 --clear-groups curl -s -o /dev/null -w '%{http_code}' --unix-socket /run/share/api.sock http://share/shares || true") == "000"
+        assert code(f"http://{container}:8080/") == "000"
+
+    with subtest("a share serves one version publicly until it's revoked or the service restarts"):
+        def tunnels():
+            return int(machine.succeed("pgrep -cf '[b]in/cloudflared tunnel' || true").strip())
+
+        def share(id, version, hours=72):
+            body = json.dumps({"version": version, "hours": hours})
+            url = json.loads(machine.succeed(f"curl -sf {api} {app} --data '{body}' http://127.0.0.1/_api/{id}/shares"))["url"]
+            match = re.fullmatch(r"https://(fake-[0-9a-f]{8})\.trycloudflare\.com/([0-9a-f]{32})/.*", url)
+            assert match, url
+            return match.groups()
+
+        guest = f"http://{container}:8443"
+        assert tunnels() == 0, "a tunnel runs without shares"
+        # The site's v1: index.html, style.css and 'sub/a page.html'.
+        first, token = share(site, 1)
+        assert tunnels() == 1
+        assert machine.succeed(f"curl -sf {guest}/{token}/").startswith("<h1>Report</h1>")
+        assert machine.succeed(f"curl -sf {guest}/{token}/style.css") == "body{}\n"
+        assert "sub page" in machine.succeed(f"curl -sf '{guest}/{token}/sub/a%20page.html'")
+        headers = machine.succeed(f"curl -sI {guest}/{token}/style.css")
+        assert "text/css" in headers and "no-store" in headers and "no-referrer" in headers, headers
+        # Only that version's files: not hidden ones, other versions or
+        # artifacts, the toolbar's API, uploads, the gallery or the bridge.
+        for path in ["/", f"/{'0' * 32}/", f"/{token}/.env", f"/{token}/missing", f"/{site}/@1/", f"/{token}/{notes}/@1/notes.html",
+                     "/_api/", "/_upload/", "/_bridge.js", "/_index", f"/_view/{site}/", "/shares"]:
+            assert code(guest + path) == "404", (path, code(guest + path))
+        assert code(f"{guest}/{token}/../{notes}/@1/notes.html", "--path-as-is") == "404"
+        assert code(f"{guest}/{token}/style.css", "-X PUT --data x") == "405"
+        # Each share is its own version (notes' v1, not its latest), on the
+        # same tunnel.
+        hostname, notes_token = share(notes, 1, hours=1)
+        assert hostname == first and tunnels() == 1, (hostname, first)
+        assert machine.succeed(f"curl -sf {guest}/{notes_token}/notes.html").startswith("one")
+        assert code(f"{guest}/{notes_token}/index.html") == "404"
+        # Off the tailnet, nobody can list, start or revoke shares.
+        assert code(f"http://{ip}/_api/{site}/shares", "-H 'Host: ${host}'") == "401"
+        assert code(f"http://{ip}/_api/{site}/shares", f"{api} {app} --data '{{}}'") == "401"
+        assert token not in machine.succeed("journalctl --no-pager")
+
+        # Revoking ends a share at once; the last one stops the tunnel.
+        listed = json.loads(machine.succeed(f"curl -sf -H 'Host: ${host}' http://127.0.0.1/_api/{site}/shares"))
+        assert [s["version"] for s in listed] == [1], listed
+        machine.succeed(f"curl -sf {api} {app} --data '{{}}' http://127.0.0.1/_api/{site}/shares/{listed[0]['id']}/revoke")
+        assert code(f"{guest}/{token}/") == "404" and tunnels() == 1
+        (notes_share,) = json.loads(machine.succeed(f"curl -sf -H 'Host: ${host}' http://127.0.0.1/_api/{notes}/shares"))
+        machine.succeed(f"curl -sf {api} {app} --data '{{}}' http://127.0.0.1/_api/{notes}/shares/{notes_share['id']}/revoke")
+        machine.wait_until_succeeds("test $(pgrep -cf '[b]in/cloudflared tunnel' || true) = 0", timeout=30)
+        assert code(f"{guest}/{notes_token}/notes.html") == "000"
+
+        # The next share gets a new hostname; restarting the service ends it.
+        hostname, token = share(site, 1)
+        assert hostname != first, hostname
+        machine.succeed("systemctl restart docker-share.service")
+        machine.wait_until_succeeds(f"curl -sf -H 'Host: ${host}' http://127.0.0.1/_api/{site}/shares | grep -qxF '[]'", timeout=60)
+        assert code(f"{guest}/{token}/") == "000"
+        assert tunnels() == 0
+        # The image has no shell or ls; look at its tmpfs from outside.
+        assert machine.succeed("ls -A /proc/$(docker inspect -f '{{.State.Pid}}' share)/root/data").strip() == ""
+        machine.succeed(f"python3 ${shareInBrowser} {review} {container} >&2")
+        machine.wait_until_succeeds("test $(pgrep -cf '[b]in/cloudflared tunnel' || true) = 0", timeout=30)
 
     with subtest("versions name their publisher from Tailscale, and the gallery lists them"):
         # Straight to the site from another address, claiming to be loopback:

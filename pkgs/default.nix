@@ -3,6 +3,7 @@
 pkgs: rec {
   # example = pkgs.callPackage ./example { };
   artifact = pkgs.callPackage ./artifact/package.nix { };
+  share = pkgs.callPackage ./share/package.nix { };
   beads = pkgs.callPackage ./beads/package.nix { };
   bitwarden-mcp-server = pkgs.callPackage ./bitwarden-mcp-server/package.nix { };
   btca = pkgs.callPackage ./btca/package.nix { };
