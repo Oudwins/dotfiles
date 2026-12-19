@@ -16,7 +16,12 @@
         ../../users/tmx/home.nix
         ../../modules/home/linux
         inputs.clips.homeManagerModules.default
+        inputs.graphvim.homeManagerModules.default
       ];
+
+      # Its config.json is Stow-linked, and its pr-review-doc skill is
+      # agents/commands/pr-review-doc, so neither settings nor installSkill.
+      services.graphvim.enable = true;
 
       # Keep the app and its QA context local. Only media goes to Vela.
       services.clips = {

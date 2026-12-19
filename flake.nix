@@ -54,6 +54,8 @@
     hermes-agent.url = "github:NousResearch/hermes-agent/v0.23.3";
     # Keeps its own nixpkgs: its pnpm dependency hash is tied to that pnpm.
     clips.url = "github:Oudwins/clips";
+    # Keeps its own nixpkgs: its pnpm dependency hash is tied to that pnpm.
+    graphvim.url = "github:Oudwins/graphvim";
 
     # Darwin-specific inputs
     darwin = {
