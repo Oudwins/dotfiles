@@ -317,9 +317,11 @@ def check(spec, resolve=doh):
                     problems.append(f"SPF {domain}: does not allow {spec['fqdn']} ({ip})")
             except SpfError as error:
                 problems.append(f"SPF {domain}: fails for every sender: {error}")
-        dmarc = [txt_value(d) for d in resolve(f"_dmarc.{domain}", "TXT")]
-        dmarc = [d for d in dmarc if d.startswith("v=DMARC1")]
-        tags = [dict(tag.strip().split("=", 1) for tag in d.split(";") if "=" in tag) for d in dmarc]
+        tags = [
+            {key.strip(): value.strip() for key, _, value in (tag.partition("=") for tag in txt_value(d).split(";"))}
+            for d in resolve(f"_dmarc.{domain}", "TXT")
+        ]
+        tags = [t for t in tags if t.get("v") == "DMARC1"]
         if len(tags) != 1 or tags[0].get("p") not in ("none", "quarantine", "reject"):
             problems.append(f"DMARC {domain}: want one record at _dmarc.{domain} with p=none, quarantine or reject")
 
