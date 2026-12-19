@@ -5,6 +5,7 @@
   home-manager.users.tmx =
     {
       config,
+      configLib,
       lib,
       osConfig,
       pkgs,
@@ -29,31 +30,14 @@
         };
         secretFiles = {
           ELEVENLABS_API_KEY = config.sops.secrets."elevenlabs/api_key".path;
-          S3_SECRET_ACCESS_KEY = "${config.xdg.stateHome}/clips/rustfs-secret-key";
+          S3_SECRET_ACCESS_KEY = config.sops.secrets."clips/rustfs-secret-key".path;
         };
       };
-      systemd.user.services.clips = {
-        Unit = {
-          After = [ "sops-nix.service" ];
-          Wants = [ "sops-nix.service" ];
-        };
-        # Fetch once using the workstation's trusted SSH connection. Subsequent
-        # starts can open the local library even when Vela is offline.
-        Service.ExecStartPre = toString (
-          pkgs.writeShellScript "clips-storage-key" ''
-            set -eu
-            file=${lib.escapeShellArg config.services.clips.secretFiles.S3_SECRET_ACCESS_KEY}
-            if [ ! -s "$file" ]; then
-              umask 077
-              ${pkgs.coreutils}/bin/mkdir -p "''${file%/*}"
-              key=$(${pkgs.openssh}/bin/ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
-                -o ConnectTimeout=10 vela cat /var/lib/clips/rustfs-secret-key)
-              [[ "$key" =~ ^[0-9a-f]{40}$ ]]
-              printf '%s\n' "$key" > "$file.new"
-              ${pkgs.coreutils}/bin/mv "$file.new" "$file"
-            fi
-          ''
-        );
+      # Vela's RustFS user reads the same key.
+      sops.secrets."clips/rustfs-secret-key".sopsFile = configLib.secretFile "sops/shared/clips.yaml";
+      systemd.user.services.clips.Unit = {
+        After = [ "sops-nix.service" ];
+        Wants = [ "sops-nix.service" ];
       };
 
       # Installed outside Nix; this is the port it listens on.
