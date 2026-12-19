@@ -1,6 +1,6 @@
 import unittest
 
-from mail_dns import plan, spf_lookups, spf_passes, txt_content, txt_value
+from mail_dns import SpfError, plan, spf_lookups, spf_passes, txt_content, txt_value
 
 
 def record(id, type, name, content, priority=None):
@@ -107,7 +107,14 @@ class SpfTest(unittest.TestCase):
 
     def test_two_spf_records_fail(self):
         resolve = resolver(ZONE | {("example.com", "TXT"): ['"v=spf1 mx -all"', '"v=spf1 -all"']})
-        self.assertFalse(spf_passes("example.com", SERVER, resolve))
+        with self.assertRaises(SpfError):
+            spf_passes("example.com", SERVER, resolve)
+
+    def test_include_without_spf_fails_before_later_terms(self):
+        # A sender dropping its SPF record breaks every message, even ones `mx` would pass.
+        resolve = resolver(ZONE | {("example.com", "TXT"): ['"v=spf1 include:gone.example mx -all"']})
+        with self.assertRaises(SpfError):
+            spf_passes("example.com", SERVER, resolve)
 
 
 if __name__ == "__main__":

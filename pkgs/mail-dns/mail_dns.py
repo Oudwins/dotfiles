@@ -247,11 +247,15 @@ def spf_lookups(domain, resolve):
     return count
 
 
+class SpfError(Exception):
+    """A permerror: receivers fail SPF outright instead of evaluating on."""
+
+
 def spf_passes(domain, ip, resolve):
     """Whether `domain`'s SPF gives `ip` a pass."""
     records = spf_record(domain, resolve)
     if len(records) != 1:
-        return False
+        raise SpfError(f"{domain} has {len(records)} SPF records, want one")
     address = ipaddress.ip_address(ip)
     redirect = None
     for term in spf_terms(records[0]):
@@ -308,11 +312,16 @@ def check(spec, resolve=doh):
         if lookups > SPF_LOOKUP_LIMIT:
             problems.append(f"SPF {domain}: {lookups} DNS lookups, over the limit of {SPF_LOOKUP_LIMIT}")
         for ip in ips:
-            if not spf_passes(domain, ip, resolve):
-                problems.append(f"SPF {domain}: does not allow {spec['fqdn']} ({ip})")
+            try:
+                if not spf_passes(domain, ip, resolve):
+                    problems.append(f"SPF {domain}: does not allow {spec['fqdn']} ({ip})")
+            except SpfError as error:
+                problems.append(f"SPF {domain}: fails for every sender: {error}")
         dmarc = [txt_value(d) for d in resolve(f"_dmarc.{domain}", "TXT")]
-        if len([d for d in dmarc if d.startswith("v=DMARC1")]) != 1:
-            problems.append(f"DMARC {domain}: want one record at _dmarc.{domain}")
+        dmarc = [d for d in dmarc if d.startswith("v=DMARC1")]
+        tags = [dict(tag.strip().split("=", 1) for tag in d.split(";") if "=" in tag) for d in dmarc]
+        if len(tags) != 1 or tags[0].get("p") not in ("none", "quarantine", "reject"):
+            problems.append(f"DMARC {domain}: want one record at _dmarc.{domain} with p=none, quarantine or reject")
 
     for problem in problems:
         print(problem)
