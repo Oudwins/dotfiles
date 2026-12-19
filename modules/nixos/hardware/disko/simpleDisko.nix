@@ -4,11 +4,12 @@
 #  imports = [ ./disko-config.nix ];
 #  disko.devices.disk.main.device = "/dev/sda";
 # }
-{ lib
-, disk ? "/dev/vda"
-, withSwap ? false
-, swapSize
-, ...
+{
+  lib,
+  disk ? "/dev/vda",
+  withSwap ? false,
+  swapSize,
+  ...
 }:
 {
   disko.devices = {

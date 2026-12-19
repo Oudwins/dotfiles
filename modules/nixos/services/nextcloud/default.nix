@@ -1,4 +1,10 @@
-{ config, configLib, lib, pkgs, ... }@args:
+{
+  config,
+  configLib,
+  lib,
+  pkgs,
+  ...
+}@args:
 let
   user = "nextcloud";
   group = "nextcloud";
@@ -11,12 +17,16 @@ in
   ];
   # File's location -> /var/lib/nextcloud
   # WARNING. if reinstalling you should manually remove the /var/lib/nextcloud dir. Otherwise some options will not actually update from first install
-  sops.secrets."nextcloud/admin_pass" = { owner = "nextcloud"; };
+  sops.secrets."nextcloud/admin_pass" = {
+    owner = "nextcloud";
+  };
 
   # These are served by nextcloud. Folder with my RPG books. These should be backed up separately! NOT CURRENTLY BACKED UP!
   systemd.tmpfiles.rules =
-    let dataDir = "/srv/rpgs";
-    in [
+    let
+      dataDir = "/srv/rpgs";
+    in
+    [
       #Type Path                      Mode UID     GID      Age Argument
       "d    ${dataDir}                0755 ${user} ${group} -   -"
     ];
@@ -31,17 +41,14 @@ in
   services.nextcloud = {
     enable = true;
     package = pkgs.nextcloud33;
-    hostName =
-      "${config.my.services.nextcloud.subdomain}.${config.my.server.location}.${config.my.domain}";
+    hostName = "${config.my.services.nextcloud.subdomain}.${config.my.server.location}.${config.my.domain}";
     # hostName = "localhost";
     # config
     https = true;
     config = {
       overwriteProtocol = "https";
-      adminuser =
-        "${config.my.username}"; # root by default. not sure changing this actually works
-      adminpassFile =
-        config.sops.secrets."nextcloud/admin_pass".path; # /run/secrets/"nextcloud/admin_pass"
+      adminuser = "${config.my.username}"; # root by default. not sure changing this actually works
+      adminpassFile = config.sops.secrets."nextcloud/admin_pass".path; # /run/secrets/"nextcloud/admin_pass"
 
       dbtype = "pgsql"; # this doesn't work unless you setup a pg instance
       dbuser = "nextcloud";
@@ -54,7 +61,11 @@ in
     extraAppsEnable = true;
     extraApps = {
       inherit (config.services.nextcloud.package.packages.apps)
-        contacts calendar mail tasks bookmarks
+        contacts
+        calendar
+        mail
+        tasks
+        bookmarks
         # collabora office
         richdocuments
         # onlyoffice # Couldn't get this to work.
@@ -118,23 +129,30 @@ in
   services.postgresql = {
     enable = true;
     ensureDatabases = [ "nextcloud" ];
-    ensureUsers = [{
-      name = "nextcloud";
-      #ensurePermissions."DATABASE nextcloud" = "ALL PRIVILEGES"; # option doesn't exist
-      ensureDBOwnership = true;
-    }];
+    ensureUsers = [
+      {
+        name = "nextcloud";
+        #ensurePermissions."DATABASE nextcloud" = "ALL PRIVILEGES"; # option doesn't exist
+        ensureDBOwnership = true;
+      }
+    ];
   };
   # ensure Postgres users/databases exist before Nextcloud installs
   systemd.services."nextcloud-setup" = {
-    requires = [ "postgresql-setup.service" "systemd-tmpfiles-setup.service" ];
-    after = [ "postgresql-setup.service" "systemd-tmpfiles-setup.service" ];
+    requires = [
+      "postgresql-setup.service"
+      "systemd-tmpfiles-setup.service"
+    ];
+    after = [
+      "postgresql-setup.service"
+      "systemd-tmpfiles-setup.service"
+    ];
   };
 
   my.dashboard.services.nextcloud = {
     label = "Nextcloud";
     description = "Personal cloud storage";
-    url =
-      "https://${config.my.services.nextcloud.subdomain}.${config.my.server.location}.${config.my.domain}";
+    url = "https://${config.my.services.nextcloud.subdomain}.${config.my.server.location}.${config.my.domain}";
     category = "apps";
     icon = "nextcloud";
   };

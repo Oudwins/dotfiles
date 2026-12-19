@@ -88,13 +88,21 @@
   };
 
   outputs =
-    { self, nixpkgs, nixpkgs-unstable, ... }@inputs:
+    {
+      self,
+      nixpkgs,
+      nixpkgs-unstable,
+      ...
+    }@inputs:
     let
       inherit (self) outputs;
       inherit (nixpkgs) lib;
 
       linuxSystems = [ "x86_64-linux" ];
-      darwinSystems = [ "aarch64-darwin" "x86_64-darwin" ];
+      darwinSystems = [
+        "aarch64-darwin"
+        "x86_64-darwin"
+      ];
       forAllSystems = lib.genAttrs (linuxSystems ++ darwinSystems);
 
       # Darwin uses unstable, Linux uses stable. Unfree is allowed so the

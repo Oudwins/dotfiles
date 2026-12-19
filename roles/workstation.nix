@@ -1,5 +1,10 @@
 # NixOS desktop machine used by tmx.
-{ inputs, outputs, configLib, ... }:
+{
+  inputs,
+  outputs,
+  configLib,
+  ...
+}:
 
 {
   imports = [

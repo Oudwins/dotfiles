@@ -1,12 +1,14 @@
 # First, the named parameters.
 {
-# you almost always want to depend on lib
-lib, git,
+  # you almost always want to depend on lib
+  lib,
+  git,
 
-# these are Nixpkgs functions that your package uses
-buildGoModule, fetchFromGitHub,
+  # these are Nixpkgs functions that your package uses
+  buildGoModule,
+  fetchFromGitHub,
 
-# more dependencies would go here...
+  # more dependencies would go here...
 }: # this means end of named parameters
 
 # Now, the definition of your package.

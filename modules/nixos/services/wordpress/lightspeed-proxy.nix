@@ -1,4 +1,10 @@
-{ config, configLib, lib, pkgs, ... }:
+{
+  config,
+  configLib,
+  lib,
+  pkgs,
+  ...
+}:
 let
   cfg = config.my.wordpressLiteSpeedProxy;
   docker = config.virtualisation.oci-containers.backend;
@@ -78,23 +84,23 @@ let
     });
   '';
 
-  uploadLimitMuPluginFile =
-    pkgs.writeText "wordpress-upload-limit-mu-plugin.php" ''
-      <?php
-      /**
-       * Plugin Name: RIDALY Upload Limit
-       */
+  uploadLimitMuPluginFile = pkgs.writeText "wordpress-upload-limit-mu-plugin.php" ''
+    <?php
+    /**
+     * Plugin Name: RIDALY Upload Limit
+     */
 
-      if (!defined('ABSPATH')) {
-          exit;
-      }
+    if (!defined('ABSPATH')) {
+        exit;
+    }
 
-      add_filter('upload_size_limit', static function () {
-          return ${toString uploadLimitBytes};
-      });
-    '';
+    add_filter('upload_size_limit', static function () {
+        return ${toString uploadLimitBytes};
+    });
+  '';
 
-  mkDockerTemplateFile = siteInfo:
+  mkDockerTemplateFile =
+    siteInfo:
     pkgs.writeText "wordpress-litespeed-${siteInfo.name}-docker.conf" ''
       allowSymbolLink           1
       enableScript              1
@@ -155,7 +161,8 @@ let
       }
     '';
 
-  mkHttpdConfigFile = siteInfo:
+  mkHttpdConfigFile =
+    siteInfo:
     pkgs.writeText "wordpress-litespeed-${siteInfo.name}-httpd_config.conf" ''
       #
       # PLAIN TEXT CONFIGURATION FILE
@@ -423,16 +430,18 @@ let
       }
     '';
 
-  siteInfos = lib.mapAttrs (name: site:
+  siteInfos = lib.mapAttrs (
+    name: site:
     let
       mysqlName = "wordpress-ls-${name}-mysql";
       phpmyadminName = "wordpress-ls-${name}-phpmyadmin";
       litespeedName = "wordpress-ls-${name}";
       networkName = "wordpress_litespeed_proxy_${name}";
-      databaseDir = if builtins.length (lib.attrNames cfg.sites) == 1 then
-        "${cfg.dataDir}/data/db"
-      else
-        "${cfg.dataDir}/data/${name}/db";
+      databaseDir =
+        if builtins.length (lib.attrNames cfg.sites) == 1 then
+          "${cfg.dataDir}/data/db"
+        else
+          "${cfg.dataDir}/data/${name}/db";
       siteRoot = "${sitesDir}/${site.domain}";
       siteHtmlDir = "${siteRoot}/html";
       siteLogsDir = "${siteRoot}/logs";
@@ -443,32 +452,52 @@ let
       litespeedLogsDir = "${litespeedDir}/logs";
       smtpUser = site.mail.email;
       smtpPasswordFile = site.mail.smtp.passwordFile;
-      extraDomainNames =
-        lib.optionals (site.wwwAlias && !(lib.hasPrefix "www." site.domain))
-        [ "www.${site.domain}" ];
-      vhDomains =
-        lib.concatStringsSep "," ([ site.domain ] ++ extraDomainNames);
-    in {
-      inherit name site mysqlName phpmyadminName litespeedName networkName
-        databaseDir siteRoot siteHtmlDir siteLogsDir backupDir litespeedDir
-        adminConfDir litespeedConfigDir litespeedLogsDir extraDomainNames
-        vhDomains smtpUser smtpPasswordFile;
+      extraDomainNames = lib.optionals (site.wwwAlias && !(lib.hasPrefix "www." site.domain)) [
+        "www.${site.domain}"
+      ];
+      vhDomains = lib.concatStringsSep "," ([ site.domain ] ++ extraDomainNames);
+    in
+    {
+      inherit
+        name
+        site
+        mysqlName
+        phpmyadminName
+        litespeedName
+        networkName
+        databaseDir
+        siteRoot
+        siteHtmlDir
+        siteLogsDir
+        backupDir
+        litespeedDir
+        adminConfDir
+        litespeedConfigDir
+        litespeedLogsDir
+        extraDomainNames
+        vhDomains
+        smtpUser
+        smtpPasswordFile
+        ;
 
       mysqlService = "${mysqlName}.service";
       phpmyadminService = "${phpmyadminName}.service";
       litespeedService = "${litespeedName}.service";
       acmeService = "acme-${site.domain}.service";
-      dockerTemplateFile =
-        mkDockerTemplateFile { inherit name site vhDomains; };
+      dockerTemplateFile = mkDockerTemplateFile { inherit name site vhDomains; };
       httpdConfigFile = mkHttpdConfigFile { inherit name site vhDomains; };
       dockerTemplatePath = "${litespeedConfigDir}/docker.conf";
       httpdConfigPath = "${litespeedConfigDir}/httpd_config.conf";
       smtpPasswordMountPath = smtpPasswordMountPath;
-    }) cfg.sites;
+    }
+  ) cfg.sites;
 
   siteList = lib.sort (a: b: a.name < b.name) (lib.attrValues siteInfos);
   backupSiteList = lib.filter (siteInfo: siteInfo.site.backup.enable) siteList;
-  containerServices = [ "${redisName}.service" ] ++ lib.concatMap (siteInfo: [
+  containerServices = [
+    "${redisName}.service"
+  ]
+  ++ lib.concatMap (siteInfo: [
     siteInfo.litespeedService
     siteInfo.mysqlService
     siteInfo.phpmyadminService
@@ -480,52 +509,67 @@ let
   adminPorts = map (siteInfo: siteInfo.site.adminPort) siteList;
   proxyPorts = map (siteInfo: siteInfo.site.proxyPort) siteList;
 
-  wordpressBackupJobs = lib.listToAttrs (map (siteInfo:
-    lib.nameValuePair "wordpress-${siteInfo.name}" {
-      enable = true;
-      user = "root";
-      extraConfig = {
-        paths = [ siteInfo.siteHtmlDir siteInfo.backupDir ];
-        backupPrepareCommand = ''
-          set -euo pipefail
-          umask 077
+  wordpressBackupJobs = lib.listToAttrs (
+    map (
+      siteInfo:
+      lib.nameValuePair "wordpress-${siteInfo.name}" {
+        enable = true;
+        user = "root";
+        extraConfig = {
+          paths = [
+            siteInfo.siteHtmlDir
+            siteInfo.backupDir
+          ];
+          backupPrepareCommand = ''
+            set -euo pipefail
+            umask 077
 
-          container_name=${lib.escapeShellArg siteInfo.mysqlName}
-          dump_file=${lib.escapeShellArg "${siteInfo.backupDir}/database.sql"}
-          tmp_file="$dump_file.tmp"
-          tries=90
+            container_name=${lib.escapeShellArg siteInfo.mysqlName}
+            dump_file=${lib.escapeShellArg "${siteInfo.backupDir}/database.sql"}
+            tmp_file="$dump_file.tmp"
+            tries=90
 
-          mkdir -p ${lib.escapeShellArg siteInfo.backupDir}
-          trap 'rm -f "$tmp_file"' EXIT
+            mkdir -p ${lib.escapeShellArg siteInfo.backupDir}
+            trap 'rm -f "$tmp_file"' EXIT
 
-          until ${dockerBin} exec "$container_name" sh -c 'export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; mariadb -uroot -e "SELECT 1"' >/dev/null 2>&1; do
-            tries=$((tries - 1))
-            if [ "$tries" -eq 0 ]; then
-              echo "MariaDB did not become ready: $container_name" >&2
-              exit 1
-            fi
-            sleep 2
-          done
+            until ${dockerBin} exec "$container_name" sh -c 'export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; mariadb -uroot -e "SELECT 1"' >/dev/null 2>&1; do
+              tries=$((tries - 1))
+              if [ "$tries" -eq 0 ]; then
+                echo "MariaDB did not become ready: $container_name" >&2
+                exit 1
+              fi
+              sleep 2
+            done
 
-          ${dockerBin} exec "$container_name" sh -c 'export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; exec mariadb-dump -uroot --single-transaction --quick --routines --events --triggers --hex-blob --add-drop-database --databases "$MYSQL_DATABASE"' > "$tmp_file"
-          test -s "$tmp_file"
-          mv "$tmp_file" "$dump_file"
-          trap - EXIT
-        '';
-        timerConfig = {
-          OnCalendar = "daily";
-          RandomizedDelaySec = "1h";
-          Persistent = true;
+            ${dockerBin} exec "$container_name" sh -c 'export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; exec mariadb-dump -uroot --single-transaction --quick --routines --events --triggers --hex-blob --add-drop-database --databases "$MYSQL_DATABASE"' > "$tmp_file"
+            test -s "$tmp_file"
+            mv "$tmp_file" "$dump_file"
+            trap - EXIT
+          '';
+          timerConfig = {
+            OnCalendar = "daily";
+            RandomizedDelaySec = "1h";
+            Persistent = true;
+          };
+          pruneOpts = [
+            "--keep-daily 7"
+            "--keep-monthly 6"
+          ];
+          runCheck = true;
         };
-        pruneOpts = [ "--keep-daily 7" "--keep-monthly 6" ];
-        runCheck = true;
-      };
-    }) backupSiteList);
+      }
+    ) backupSiteList
+  );
 
-  wordpressRestoreScripts = map (siteInfo:
+  wordpressRestoreScripts = map (
+    siteInfo:
     pkgs.writeShellApplication {
       name = "wordpress-${siteInfo.name}-restore";
-      runtimeInputs = [ pkgs.coreutils pkgs.rsync pkgs.systemd ];
+      runtimeInputs = [
+        pkgs.coreutils
+        pkgs.rsync
+        pkgs.systemd
+      ];
       text = ''
         if [ "$(id -u)" -ne 0 ]; then
           echo "Run this restore command as root." >&2
@@ -585,357 +629,325 @@ let
         trap - EXIT
         echo "Restored wordpress-${siteInfo.name} from snapshot $snapshot."
       '';
-    }) backupSiteList;
+    }
+  ) backupSiteList;
 
-  wordpressBackupSystemdServices = lib.listToAttrs (map (siteInfo:
-    lib.nameValuePair "restic-backups-wordpress-${siteInfo.name}" {
-      after = [ containerRuntimeService siteInfo.mysqlService ];
-      requires = [ containerRuntimeService siteInfo.mysqlService ];
-    }) backupSiteList);
+  wordpressBackupSystemdServices = lib.listToAttrs (
+    map (
+      siteInfo:
+      lib.nameValuePair "restic-backups-wordpress-${siteInfo.name}" {
+        after = [
+          containerRuntimeService
+          siteInfo.mysqlService
+        ];
+        requires = [
+          containerRuntimeService
+          siteInfo.mysqlService
+        ];
+      }
+    ) backupSiteList
+  );
 
-  siteBootstrap = lib.concatMapStringsSep "\n\n" (siteInfo:
+  siteBootstrap = lib.concatMapStringsSep "\n\n" (
+    siteInfo:
     let
       site = siteInfo.site;
       secretEnvFile = toString site.secretEnvFile;
       siteScheme = if cfg.hostAcme.enable then "https" else "http";
-    in ''
+    in
+    ''
       load_site_secret_env ${lib.escapeShellArg secretEnvFile}
       wait_for_mysql ${siteInfo.mysqlName} "$MYSQL_ROOT_PASSWORD"
       wait_for_redis
       wait_for_container ${siteInfo.litespeedName}
 
-      if ! ${dockerBin} exec ${siteInfo.litespeedName} sh -c ${
-        lib.escapeShellArg
-        "test -f /var/www/vhosts/${site.domain}/html/wp-config.php"
-      }; then
+      if ! ${dockerBin} exec ${siteInfo.litespeedName} sh -c ${lib.escapeShellArg "test -f /var/www/vhosts/${site.domain}/html/wp-config.php"}; then
         ${dockerBin} exec \
           --env MYSQL_PASSWORD="$MYSQL_PASSWORD" \
-          ${siteInfo.litespeedName} sh -c ${
-            lib.escapeShellArg ''
-              mkdir -p /var/www/vhosts/${site.domain}/html /var/www/vhosts/${site.domain}/logs
+          ${siteInfo.litespeedName} sh -c ${lib.escapeShellArg ''
+            mkdir -p /var/www/vhosts/${site.domain}/html /var/www/vhosts/${site.domain}/logs
 
-              if [ ! -f /var/www/vhosts/${site.domain}/html/wp-load.php ]; then
-                wp core download --allow-root --path=/var/www/vhosts/${site.domain}/html
-              fi
+            if [ ! -f /var/www/vhosts/${site.domain}/html/wp-load.php ]; then
+              wp core download --allow-root --path=/var/www/vhosts/${site.domain}/html
+            fi
 
-              wp config create \
-                --allow-root \
-                --path=/var/www/vhosts/${site.domain}/html \
-                --dbname=${site.database.name} \
-                --dbuser=${site.database.user} \
-                --dbpass="$MYSQL_PASSWORD" \
-                --dbhost=${siteInfo.mysqlName} \
-                --quiet >/dev/null
-            ''
-          }
+            wp config create \
+              --allow-root \
+              --path=/var/www/vhosts/${site.domain}/html \
+              --dbname=${site.database.name} \
+              --dbuser=${site.database.user} \
+              --dbpass="$MYSQL_PASSWORD" \
+              --dbhost=${siteInfo.mysqlName} \
+              --quiet >/dev/null
+          ''}
       fi
 
       ${dockerBin} exec \
         --env MYSQL_PASSWORD="$MYSQL_PASSWORD" \
-        ${siteInfo.litespeedName} sh -c ${
-          lib.escapeShellArg ''
-                        wp config set DB_NAME ${site.database.name} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant
-                        wp config set DB_USER ${site.database.user} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant
-                        wp config set DB_PASSWORD "$MYSQL_PASSWORD" --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant --quiet >/dev/null
-                         wp config set DB_HOST ${siteInfo.mysqlName} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant
-                         wp config set WP_HOME ${siteScheme}://${site.domain} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant
-                         wp config set WP_SITEURL ${siteScheme}://${site.domain} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant
-                          wp config set WORDPRESS_SMTP_HOST ${
-                            lib.escapeShellArg site.mail.smtp.host
-                          } --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
-                          wp config set WORDPRESS_SMTP_PORT ${
-                            toString site.mail.smtp.port
-                          } --raw --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
-                          wp config set WORDPRESS_SMTP_SECURE ${
-                            lib.escapeShellArg site.mail.smtp.secure
-                          } --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
-                         wp config set WORDPRESS_SMTP_USER ${
-                           lib.escapeShellArg siteInfo.smtpUser
-                         } --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
-                         wp config set WORDPRESS_SMTP_FROM ${
-                           lib.escapeShellArg siteInfo.smtpUser
-                         } --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
-                          wp config set WORDPRESS_SMTP_FROM_NAME ${
-                            lib.escapeShellArg site.wordpress.siteTitle
-                          } --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
-                          ${
-                            if site.mail.replyTo == null then
-                              "wp config delete WORDPRESS_SMTP_REPLY_TO --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null 2>&1 || true"
-                            else
-                              "wp config set WORDPRESS_SMTP_REPLY_TO ${
-                                lib.escapeShellArg site.mail.replyTo
-                              } --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null"
-                          }
-                          wp config set WORDPRESS_SMTP_PASSWORD_FILE ${
-                            lib.escapeShellArg siteInfo.smtpPasswordMountPath
-                          } --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
-                         ${
-                           lib.optionalString cfg.hostAcme.enable
-                           "wp config set FORCE_SSL_ADMIN true --raw --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant"
-                         }
-                        config_path=/var/www/vhosts/${site.domain}/html/wp-config.php
-                        if ! grep -q "HTTP_X_FORWARDED_PROTO" "$config_path"; then
-                          sed -i "/require_once/i\\
-            if (isset(\$_SERVER['HTTP_X_FORWARDED_PROTO']) \&\& \$_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') {\\
-                \$_SERVER['HTTPS'] = 'on';\\
-            }\\
-            if (isset(\$_SERVER['HTTP_X_FORWARDED_HOST'])) {\\
-                \$_SERVER['HTTP_HOST'] = \$_SERVER['HTTP_X_FORWARDED_HOST'];\\
-            }\\
-            " "$config_path"
-                        fi
-          ''
-        }
+        ${siteInfo.litespeedName} sh -c ${lib.escapeShellArg ''
+                      wp config set DB_NAME ${site.database.name} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant
+                      wp config set DB_USER ${site.database.user} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant
+                      wp config set DB_PASSWORD "$MYSQL_PASSWORD" --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant --quiet >/dev/null
+                       wp config set DB_HOST ${siteInfo.mysqlName} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant
+                       wp config set WP_HOME ${siteScheme}://${site.domain} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant
+                       wp config set WP_SITEURL ${siteScheme}://${site.domain} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant
+                        wp config set WORDPRESS_SMTP_HOST ${lib.escapeShellArg site.mail.smtp.host} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
+                        wp config set WORDPRESS_SMTP_PORT ${toString site.mail.smtp.port} --raw --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
+                        wp config set WORDPRESS_SMTP_SECURE ${lib.escapeShellArg site.mail.smtp.secure} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
+                       wp config set WORDPRESS_SMTP_USER ${lib.escapeShellArg siteInfo.smtpUser} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
+                       wp config set WORDPRESS_SMTP_FROM ${lib.escapeShellArg siteInfo.smtpUser} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
+                        wp config set WORDPRESS_SMTP_FROM_NAME ${lib.escapeShellArg site.wordpress.siteTitle} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
+                        ${
+                          if site.mail.replyTo == null then
+                            "wp config delete WORDPRESS_SMTP_REPLY_TO --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null 2>&1 || true"
+                          else
+                            "wp config set WORDPRESS_SMTP_REPLY_TO ${lib.escapeShellArg site.mail.replyTo} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null"
+                        }
+                        wp config set WORDPRESS_SMTP_PASSWORD_FILE ${lib.escapeShellArg siteInfo.smtpPasswordMountPath} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
+                       ${lib.optionalString cfg.hostAcme.enable "wp config set FORCE_SSL_ADMIN true --raw --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant"}
+                      config_path=/var/www/vhosts/${site.domain}/html/wp-config.php
+                      if ! grep -q "HTTP_X_FORWARDED_PROTO" "$config_path"; then
+                        sed -i "/require_once/i\\
+          if (isset(\$_SERVER['HTTP_X_FORWARDED_PROTO']) \&\& \$_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') {\\
+              \$_SERVER['HTTPS'] = 'on';\\
+          }\\
+          if (isset(\$_SERVER['HTTP_X_FORWARDED_HOST'])) {\\
+              \$_SERVER['HTTP_HOST'] = \$_SERVER['HTTP_X_FORWARDED_HOST'];\\
+          }\\
+          " "$config_path"
+                      fi
+        ''}
 
-      if ! ${dockerBin} exec ${siteInfo.litespeedName} sh -c ${
-        lib.escapeShellArg
-        "cd /var/www/vhosts/${site.domain}/html && wp core is-installed --allow-root >/dev/null 2>&1"
-      }; then
+      if ! ${dockerBin} exec ${siteInfo.litespeedName} sh -c ${lib.escapeShellArg "cd /var/www/vhosts/${site.domain}/html && wp core is-installed --allow-root >/dev/null 2>&1"}; then
         ${dockerBin} exec \
           --env WORDPRESS_ADMIN_PASSWORD="$WORDPRESS_ADMIN_PASSWORD" \
-          ${siteInfo.litespeedName} sh -c ${
-            lib.escapeShellArg ''
-              wp core install \
-                --allow-root \
-                --path=/var/www/vhosts/${site.domain}/html \
-                --url=${siteScheme}://${site.domain} \
-                --title=${lib.escapeShellArg site.wordpress.siteTitle} \
-                --admin_user=${lib.escapeShellArg site.wordpress.adminUser} \
-                --admin_password="$WORDPRESS_ADMIN_PASSWORD" \
-                --admin_email=${lib.escapeShellArg site.wordpress.adminEmail} \
-                --skip-email \
-                --quiet >/dev/null
-            ''
-          }
+          ${siteInfo.litespeedName} sh -c ${lib.escapeShellArg ''
+            wp core install \
+              --allow-root \
+              --path=/var/www/vhosts/${site.domain}/html \
+              --url=${siteScheme}://${site.domain} \
+              --title=${lib.escapeShellArg site.wordpress.siteTitle} \
+              --admin_user=${lib.escapeShellArg site.wordpress.adminUser} \
+              --admin_password="$WORDPRESS_ADMIN_PASSWORD" \
+              --admin_email=${lib.escapeShellArg site.wordpress.adminEmail} \
+              --skip-email \
+              --quiet >/dev/null
+          ''}
       fi
 
-      ${dockerBin} exec ${siteInfo.litespeedName} sh -c ${
-        lib.escapeShellArg ''
-          wp option update home ${siteScheme}://${site.domain} --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
-          wp option update siteurl ${siteScheme}://${site.domain} --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
-          wp rewrite flush --hard --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
-        ''
-      }
+      ${dockerBin} exec ${siteInfo.litespeedName} sh -c ${lib.escapeShellArg ''
+        wp option update home ${siteScheme}://${site.domain} --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
+        wp option update siteurl ${siteScheme}://${site.domain} --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
+        wp rewrite flush --hard --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
+      ''}
 
-      if ${dockerBin} exec ${siteInfo.litespeedName} sh -c ${
-        lib.escapeShellArg
-        "wp plugin is-installed litespeed-cache --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null 2>&1"
-      }; then
-        ${dockerBin} exec ${siteInfo.litespeedName} sh -c ${
-          lib.escapeShellArg ''
-            wp plugin activate litespeed-cache --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
-          ''
-        }
+      if ${dockerBin} exec ${siteInfo.litespeedName} sh -c ${lib.escapeShellArg "wp plugin is-installed litespeed-cache --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null 2>&1"}; then
+        ${dockerBin} exec ${siteInfo.litespeedName} sh -c ${lib.escapeShellArg ''
+          wp plugin activate litespeed-cache --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
+        ''}
       else
-        ${dockerBin} exec ${siteInfo.litespeedName} sh -c ${
-          lib.escapeShellArg ''
-            wp plugin install litespeed-cache --activate --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
-          ''
-        }
+        ${dockerBin} exec ${siteInfo.litespeedName} sh -c ${lib.escapeShellArg ''
+          wp plugin install litespeed-cache --activate --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
+        ''}
       fi
 
-      ${dockerBin} exec ${siteInfo.litespeedName} sh -c ${
-        lib.escapeShellArg ''
-          wp config set LITESPEED_CONF true --raw --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
-          wp config set LITESPEED_CONF__OBJECT true --raw --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
-          wp config set LITESPEED_CONF__OBJECT__KIND redis --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
-          wp config set LITESPEED_CONF__OBJECT__HOST ${redisName} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
-          wp config set LITESPEED_CONF__OBJECT__PORT 6379 --raw --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
-          wp config set LITESPEED_CONF__OBJECT__DB_ID 0 --raw --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
-          wp config set LITESPEED_CONF__OBJECT__PERSISTENT true --raw --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
-          wp config set LITESPEED_CONF__OBJECT__ADMIN true --raw --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
-          wp config set LSOC_PREFIX ${siteInfo.name}: --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
-          wp litespeed-option set object true --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
-          wp litespeed-option set object-kind redis --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
-          wp litespeed-option set object-host ${redisName} --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
-          wp litespeed-option set object-port 6379 --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
-          wp litespeed-option set object-db_id 0 --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
-          wp litespeed-option set object-persistent true --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
-          wp litespeed-option set object-admin true --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
-        ''
-      }
+      ${dockerBin} exec ${siteInfo.litespeedName} sh -c ${lib.escapeShellArg ''
+        wp config set LITESPEED_CONF true --raw --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
+        wp config set LITESPEED_CONF__OBJECT true --raw --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
+        wp config set LITESPEED_CONF__OBJECT__KIND redis --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
+        wp config set LITESPEED_CONF__OBJECT__HOST ${redisName} --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
+        wp config set LITESPEED_CONF__OBJECT__PORT 6379 --raw --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
+        wp config set LITESPEED_CONF__OBJECT__DB_ID 0 --raw --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
+        wp config set LITESPEED_CONF__OBJECT__PERSISTENT true --raw --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
+        wp config set LITESPEED_CONF__OBJECT__ADMIN true --raw --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
+        wp config set LSOC_PREFIX ${siteInfo.name}: --allow-root --path=/var/www/vhosts/${site.domain}/html --type=constant >/dev/null
+        wp litespeed-option set object true --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
+        wp litespeed-option set object-kind redis --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
+        wp litespeed-option set object-host ${redisName} --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
+        wp litespeed-option set object-port 6379 --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
+        wp litespeed-option set object-db_id 0 --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
+        wp litespeed-option set object-persistent true --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
+        wp litespeed-option set object-admin true --allow-root --path=/var/www/vhosts/${site.domain}/html >/dev/null
+      ''}
 
-      ${dockerBin} exec ${siteInfo.litespeedName} sh -c ${
-        lib.escapeShellArg ''
-          chown -R nobody:nogroup /var/www/vhosts/${site.domain}
-        ''
-      }
-    '') siteList;
+      ${dockerBin} exec ${siteInfo.litespeedName} sh -c ${lib.escapeShellArg ''
+        chown -R nobody:nogroup /var/www/vhosts/${site.domain}
+      ''}
+    ''
+  ) siteList;
 
-  bootstrapScript =
-    pkgs.writeShellScript "wordpress-litespeed-proxy-bootstrap" ''
-      set -euo pipefail
+  bootstrapScript = pkgs.writeShellScript "wordpress-litespeed-proxy-bootstrap" ''
+    set -euo pipefail
 
-      load_site_secret_env() {
-        local secret_env_file="$1"
+    load_site_secret_env() {
+      local secret_env_file="$1"
 
-        if [ ! -f "$secret_env_file" ]; then
-          echo "Missing WordPress secret env file: $secret_env_file" >&2
-          return 1
+      if [ ! -f "$secret_env_file" ]; then
+        echo "Missing WordPress secret env file: $secret_env_file" >&2
+        return 1
+      fi
+
+      unset MYSQL_ROOT_PASSWORD MYSQL_PASSWORD WORDPRESS_ADMIN_PASSWORD
+
+      set -a
+      . "$secret_env_file"
+      set +a
+
+      if [ -z ''${MYSQL_ROOT_PASSWORD:-} ] || [ -z ''${MYSQL_PASSWORD:-} ] || [ -z ''${WORDPRESS_ADMIN_PASSWORD:-} ]; then
+        echo "WordPress secret env file is missing required variables: $secret_env_file" >&2
+        return 1
+      fi
+    }
+
+    wait_for_container() {
+      local container_name="$1"
+      local tries=90
+
+      while [ "$tries" -gt 0 ]; do
+        if ${dockerBin} exec "$container_name" true >/dev/null 2>&1; then
+          return 0
         fi
 
-        unset MYSQL_ROOT_PASSWORD MYSQL_PASSWORD WORDPRESS_ADMIN_PASSWORD
+        tries=$((tries - 1))
+        sleep 2
+      done
 
-        set -a
-        . "$secret_env_file"
-        set +a
+      echo "WordPress container did not become ready: $container_name" >&2
+      return 1
+    }
 
-        if [ -z ''${MYSQL_ROOT_PASSWORD:-} ] || [ -z ''${MYSQL_PASSWORD:-} ] || [ -z ''${WORDPRESS_ADMIN_PASSWORD:-} ]; then
-          echo "WordPress secret env file is missing required variables: $secret_env_file" >&2
-          return 1
+    wait_for_mysql() {
+      local container_name="$1"
+      local root_password="$2"
+      local tries=90
+
+      while [ "$tries" -gt 0 ]; do
+        if ${dockerBin} exec "$container_name" env MYSQL_PWD="$root_password" mariadb -uroot -e 'SELECT 1' >/dev/null 2>&1; then
+          return 0
         fi
-      }
 
-      wait_for_container() {
-        local container_name="$1"
-        local tries=90
+        tries=$((tries - 1))
+        sleep 2
+      done
 
-        while [ "$tries" -gt 0 ]; do
-          if ${dockerBin} exec "$container_name" true >/dev/null 2>&1; then
-            return 0
-          fi
+      return 1
+    }
 
-          tries=$((tries - 1))
-          sleep 2
-        done
+    wait_for_redis() {
+      local tries=60
 
-        echo "WordPress container did not become ready: $container_name" >&2
-        return 1
-      }
+      while [ "$tries" -gt 0 ]; do
+        if ${dockerBin} exec ${redisName} redis-cli ping >/dev/null 2>&1; then
+          return 0
+        fi
 
-      wait_for_mysql() {
-        local container_name="$1"
-        local root_password="$2"
-        local tries=90
+        tries=$((tries - 1))
+        sleep 2
+      done
 
-        while [ "$tries" -gt 0 ]; do
-          if ${dockerBin} exec "$container_name" env MYSQL_PWD="$root_password" mariadb -uroot -e 'SELECT 1' >/dev/null 2>&1; then
-            return 0
-          fi
-
-          tries=$((tries - 1))
-          sleep 2
-        done
-
-        return 1
-      }
-
-      wait_for_redis() {
-        local tries=60
-
-        while [ "$tries" -gt 0 ]; do
-          if ${dockerBin} exec ${redisName} redis-cli ping >/dev/null 2>&1; then
-            return 0
-          fi
-
-          tries=$((tries - 1))
-          sleep 2
-        done
-
-        return 1
+      return 1
 
 
-      }
+    }
 
-      ${siteBootstrap}
-    '';
+    ${siteBootstrap}
+  '';
 
-  configMaterializeScript =
-    pkgs.writeShellScript "wordpress-litespeed-proxy-materialize-config" ''
-      set -euo pipefail
+  configMaterializeScript = pkgs.writeShellScript "wordpress-litespeed-proxy-materialize-config" ''
+    set -euo pipefail
 
-      ${lib.concatMapStringsSep "\n" (siteInfo: ''
-        ${pkgs.coreutils}/bin/install -Dm0644 ${siteInfo.httpdConfigFile} ${
-          lib.escapeShellArg siteInfo.httpdConfigPath
-        }
-        ${pkgs.coreutils}/bin/install -Dm0644 ${siteInfo.dockerTemplateFile} ${
-          lib.escapeShellArg siteInfo.dockerTemplatePath
-        }
-        ${pkgs.coreutils}/bin/install -Dm0644 ${smtpMuPluginFile} ${
-          lib.escapeShellArg
-          "${siteInfo.siteHtmlDir}/wp-content/mu-plugins/iss-smtp.php"
-        }
-        ${pkgs.coreutils}/bin/install -Dm0644 ${uploadLimitMuPluginFile} ${
-          lib.escapeShellArg
-          "${siteInfo.siteHtmlDir}/wp-content/mu-plugins/iss-upload-limit.php"
-        }
-      '') siteList}
-    '';
+    ${lib.concatMapStringsSep "\n" (siteInfo: ''
+      ${pkgs.coreutils}/bin/install -Dm0644 ${siteInfo.httpdConfigFile} ${lib.escapeShellArg siteInfo.httpdConfigPath}
+      ${pkgs.coreutils}/bin/install -Dm0644 ${siteInfo.dockerTemplateFile} ${lib.escapeShellArg siteInfo.dockerTemplatePath}
+      ${pkgs.coreutils}/bin/install -Dm0644 ${smtpMuPluginFile} ${lib.escapeShellArg "${siteInfo.siteHtmlDir}/wp-content/mu-plugins/iss-smtp.php"}
+      ${pkgs.coreutils}/bin/install -Dm0644 ${uploadLimitMuPluginFile} ${lib.escapeShellArg "${siteInfo.siteHtmlDir}/wp-content/mu-plugins/iss-upload-limit.php"}
+    '') siteList}
+  '';
 
   containers = {
     ${redisName} = {
       image = "${cfg.redisImage}:${cfg.redisTag}";
       autoStart = true;
       serviceName = redisName;
-      cmd = [ "redis-server" "--appendonly" "yes" ];
+      cmd = [
+        "redis-server"
+        "--appendonly"
+        "yes"
+      ];
       volumes = [ "${redisDataDir}:/data" ];
       networks = [ sharedNetworkName ];
       extraOptions = [ "--log-driver=none" ];
     };
-  } // lib.foldl' lib.recursiveUpdate { } (map (siteInfo: {
-    ${siteInfo.litespeedName} = {
-      image = "litespeedtech/openlitespeed:${cfg.olsVersion}-${cfg.phpVersion}";
-      autoStart = true;
-      serviceName = siteInfo.litespeedName;
-      environment = {
-        TZ = cfg.timeZone;
-        TimeZone = cfg.timeZone;
-        OLS_VERSION = cfg.olsVersion;
-        PHP_VERSION = cfg.phpVersion;
-        PHPMYADMIN_VERSION = cfg.phpMyAdminVersion;
+  }
+  // lib.foldl' lib.recursiveUpdate { } (
+    map (siteInfo: {
+      ${siteInfo.litespeedName} = {
+        image = "litespeedtech/openlitespeed:${cfg.olsVersion}-${cfg.phpVersion}";
+        autoStart = true;
+        serviceName = siteInfo.litespeedName;
+        environment = {
+          TZ = cfg.timeZone;
+          TimeZone = cfg.timeZone;
+          OLS_VERSION = cfg.olsVersion;
+          PHP_VERSION = cfg.phpVersion;
+          PHPMYADMIN_VERSION = cfg.phpMyAdminVersion;
+        };
+        environmentFiles = cfg.environmentFiles;
+        volumes = [
+          "${siteInfo.adminConfDir}:/usr/local/lsws/admin/conf"
+          "${siteInfo.siteRoot}:/var/www/vhosts/${siteInfo.site.domain}"
+          "${siteInfo.litespeedLogsDir}:/usr/local/lsws/logs"
+          "${siteInfo.httpdConfigPath}:/usr/local/lsws/conf/httpd_config.conf"
+          "${siteInfo.dockerTemplatePath}:/usr/local/lsws/conf/templates/docker.conf"
+          "${siteInfo.smtpPasswordFile}:${siteInfo.smtpPasswordMountPath}:ro"
+        ];
+        ports = [
+          "127.0.0.1:${toString siteInfo.site.proxyPort}:80"
+          "${cfg.bindAddress}:${toString siteInfo.site.adminPort}:7080"
+        ];
+        networks = [
+          sharedNetworkName
+          siteInfo.networkName
+        ];
+        dependsOn = [
+          siteInfo.mysqlName
+          redisName
+
+        ];
       };
-      environmentFiles = cfg.environmentFiles;
-      volumes = [
-        "${siteInfo.adminConfDir}:/usr/local/lsws/admin/conf"
-        "${siteInfo.siteRoot}:/var/www/vhosts/${siteInfo.site.domain}"
-        "${siteInfo.litespeedLogsDir}:/usr/local/lsws/logs"
-        "${siteInfo.httpdConfigPath}:/usr/local/lsws/conf/httpd_config.conf"
-        "${siteInfo.dockerTemplatePath}:/usr/local/lsws/conf/templates/docker.conf"
-        "${siteInfo.smtpPasswordFile}:${siteInfo.smtpPasswordMountPath}:ro"
-      ];
-      ports = [
-        "127.0.0.1:${toString siteInfo.site.proxyPort}:80"
-        "${cfg.bindAddress}:${toString siteInfo.site.adminPort}:7080"
-      ];
-      networks = [ sharedNetworkName siteInfo.networkName ];
-      dependsOn = [
-        siteInfo.mysqlName
-        redisName
 
-      ];
-    };
-
-    ${siteInfo.mysqlName} = {
-      image = "${cfg.mariadbImage}:${cfg.mariadbTag}";
-      autoStart = true;
-      serviceName = siteInfo.mysqlName;
-      cmd = [ "--max-allowed-packet=512M" ];
-      environment = {
-        MYSQL_DATABASE = siteInfo.site.database.name;
-        MYSQL_USER = siteInfo.site.database.user;
+      ${siteInfo.mysqlName} = {
+        image = "${cfg.mariadbImage}:${cfg.mariadbTag}";
+        autoStart = true;
+        serviceName = siteInfo.mysqlName;
+        cmd = [ "--max-allowed-packet=512M" ];
+        environment = {
+          MYSQL_DATABASE = siteInfo.site.database.name;
+          MYSQL_USER = siteInfo.site.database.user;
+        };
+        environmentFiles = cfg.environmentFiles ++ [ siteInfo.site.secretEnvFile ];
+        volumes = [ "${siteInfo.databaseDir}:/var/lib/mysql" ];
+        networks = [ siteInfo.networkName ];
+        extraOptions = [
+          "--log-driver=none"
+          "--stop-timeout=${toString mysqlStopTimeoutSeconds}"
+        ];
       };
-      environmentFiles = cfg.environmentFiles
-        ++ [ siteInfo.site.secretEnvFile ];
-      volumes = [ "${siteInfo.databaseDir}:/var/lib/mysql" ];
-      networks = [ siteInfo.networkName ];
-      extraOptions = [
-        "--log-driver=none"
-        "--stop-timeout=${toString mysqlStopTimeoutSeconds}"
-      ];
-    };
 
-    ${siteInfo.phpmyadminName} = {
-      image = "phpmyadmin:${cfg.phpMyAdminVersion}-apache";
-      autoStart = true;
-      serviceName = siteInfo.phpmyadminName;
-      environment = { PMA_HOST = siteInfo.mysqlName; };
-      environmentFiles = cfg.environmentFiles;
-      ports =
-        [ "${cfg.bindAddress}:${toString siteInfo.site.phpMyAdminPort}:80" ];
-      networks = [ siteInfo.networkName ];
-      dependsOn = [ siteInfo.mysqlName ];
-    };
-  }) siteList);
+      ${siteInfo.phpmyadminName} = {
+        image = "phpmyadmin:${cfg.phpMyAdminVersion}-apache";
+        autoStart = true;
+        serviceName = siteInfo.phpmyadminName;
+        environment = {
+          PMA_HOST = siteInfo.mysqlName;
+        };
+        environmentFiles = cfg.environmentFiles;
+        ports = [ "${cfg.bindAddress}:${toString siteInfo.site.phpMyAdminPort}:80" ];
+        networks = [ siteInfo.networkName ];
+        dependsOn = [ siteInfo.mysqlName ];
+      };
+    }) siteList
+  );
 
   tmpfilesRules = [
     "d ${cfg.dataDir} 0755 root root -"
@@ -944,7 +956,8 @@ let
     "d ${cfg.dataDir}/redis 0755 root root -"
     "d ${redisDataDir} 0755 root root -"
     "d ${sitesDir} 0755 root root -"
-  ] ++ lib.concatMap (siteInfo: [
+  ]
+  ++ lib.concatMap (siteInfo: [
     "d ${builtins.dirOf siteInfo.databaseDir} 0755 root root -"
     "d ${siteInfo.databaseDir} 0755 :root :root -"
     "d ${siteInfo.litespeedDir} 0755 root root -"
@@ -954,57 +967,71 @@ let
     "d ${siteInfo.siteRoot} 0755 root root -"
     "d ${siteInfo.siteHtmlDir} 0755 root root -"
     "d ${siteInfo.siteLogsDir} 0755 root root -"
-  ]) siteList ++ lib.optionals (backupSiteList != [ ])
-    [ "d ${cfg.dataDir}/backups 0700 root root -" ]
-    ++ map (siteInfo: "d ${siteInfo.backupDir} 0700 root root -")
-    backupSiteList;
+  ]) siteList
+  ++ lib.optionals (backupSiteList != [ ]) [ "d ${cfg.dataDir}/backups 0700 root root -" ]
+  ++ map (siteInfo: "d ${siteInfo.backupDir} 0700 root root -") backupSiteList;
 
-  acmeCerts = lib.listToAttrs (map (siteInfo:
-    lib.nameValuePair siteInfo.site.domain {
-      dnsProvider = cfg.hostAcme.dnsProvider;
-      environmentFile = cfg.hostAcme.environmentFile;
-      extraDomainNames = siteInfo.extraDomainNames;
-      reloadServices = [ "nginx.service" ];
-    }) siteList);
+  acmeCerts = lib.listToAttrs (
+    map (
+      siteInfo:
+      lib.nameValuePair siteInfo.site.domain {
+        dnsProvider = cfg.hostAcme.dnsProvider;
+        environmentFile = cfg.hostAcme.environmentFile;
+        extraDomainNames = siteInfo.extraDomainNames;
+        reloadServices = [ "nginx.service" ];
+      }
+    ) siteList
+  );
 
-  nginxVirtualHosts = lib.listToAttrs (map (siteInfo:
-    let site = siteInfo.site;
-    in lib.nameValuePair site.domain ({
-      serverAliases = siteInfo.extraDomainNames;
-      # NGINX2Shell (CVE-2026-123007/123633) is only reachable over HTTP/2.
-      # Re-enable once nixpkgs ships nginx >= 1.30.7.
-      http2 = false;
-      # password for protected sites.
-      # must be in htpasswd format
-      # generate one with -> openssl passwd -apr1 'your-password-here'
-      # format is user:password for the the file
-      extraConfig = lib.optionalString site.protected.enabled ''
-        auth_basic "Restricted";
-        auth_basic_user_file ${site.protected.passwordFile};
-      '' + ''
-        client_max_body_size ${uploadLimit};
-      '';
-      locations."/" = {
-        proxyPass = "http://127.0.0.1:${toString site.proxyPort}";
-        proxyWebsockets = true;
-        extraConfig = ''
-          proxy_set_header Host $host;
-          proxy_set_header X-Real-IP $remote_addr;
-          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-          proxy_set_header X-Forwarded-Proto $scheme;
-          proxy_set_header X-Forwarded-Host $host;
-          proxy_set_header X-Forwarded-Port $server_port;
-          proxy_redirect off;
-        '';
-      };
-    } // lib.optionalAttrs cfg.hostAcme.enable {
-      useACMEHost = site.domain;
-      addSSL = true;
-    })) siteList);
-in {
+  nginxVirtualHosts = lib.listToAttrs (
+    map (
+      siteInfo:
+      let
+        site = siteInfo.site;
+      in
+      lib.nameValuePair site.domain (
+        {
+          serverAliases = siteInfo.extraDomainNames;
+          # NGINX2Shell (CVE-2026-123007/123633) is only reachable over HTTP/2.
+          # Re-enable once nixpkgs ships nginx >= 1.30.7.
+          http2 = false;
+          # password for protected sites.
+          # must be in htpasswd format
+          # generate one with -> openssl passwd -apr1 'your-password-here'
+          # format is user:password for the the file
+          extraConfig =
+            lib.optionalString site.protected.enabled ''
+              auth_basic "Restricted";
+              auth_basic_user_file ${site.protected.passwordFile};
+            ''
+            + ''
+              client_max_body_size ${uploadLimit};
+            '';
+          locations."/" = {
+            proxyPass = "http://127.0.0.1:${toString site.proxyPort}";
+            proxyWebsockets = true;
+            extraConfig = ''
+              proxy_set_header Host $host;
+              proxy_set_header X-Real-IP $remote_addr;
+              proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+              proxy_set_header X-Forwarded-Proto $scheme;
+              proxy_set_header X-Forwarded-Host $host;
+              proxy_set_header X-Forwarded-Port $server_port;
+              proxy_redirect off;
+            '';
+          };
+        }
+        // lib.optionalAttrs cfg.hostAcme.enable {
+          useACMEHost = site.domain;
+          addSSL = true;
+        }
+      )
+    ) siteList
+  );
+in
+{
   options.my.wordpressLiteSpeedProxy = {
-    enable = lib.mkEnableOption
-      "OpenLiteSpeed multi-site WordPress stack behind host nginx";
+    enable = lib.mkEnableOption "OpenLiteSpeed multi-site WordPress stack behind host nginx";
 
     dataDir = lib.mkOption {
       type = lib.types.path;
@@ -1090,115 +1117,119 @@ in {
     };
 
     sites = lib.mkOption {
-      type = lib.types.attrsOf (lib.types.submodule ({ name, ... }: {
-        options = {
-          domain = lib.mkOption { type = lib.types.str; };
+      type = lib.types.attrsOf (
+        lib.types.submodule (
+          { name, ... }: {
+            options = {
+              domain = lib.mkOption { type = lib.types.str; };
 
-          wwwAlias = lib.mkOption {
-            type = lib.types.bool;
-            default = true;
-          };
-
-          proxyPort = lib.mkOption { type = lib.types.int; };
-
-          adminPort = lib.mkOption { type = lib.types.int; };
-
-          phpMyAdminPort = lib.mkOption { type = lib.types.int; };
-
-          secretEnvFile = lib.mkOption {
-            type = lib.types.path;
-            description = ''
-              Path to a sops-nix environment file containing MYSQL_ROOT_PASSWORD,
-              MYSQL_PASSWORD, and WORDPRESS_ADMIN_PASSWORD.
-            '';
-          };
-
-          backup.enable =
-            lib.mkEnableOption "daily Restic backups for this WordPress site";
-
-          protected = {
-            enabled = lib.mkOption {
-              type = lib.types.bool;
-              default = false;
-            };
-
-            passwordFile = lib.mkOption {
-              type = lib.types.nullOr lib.types.path;
-              default = null;
-              description = ''
-                Path to an htpasswd-format file used by nginx basic auth.
-              '';
-            };
-          };
-
-          wordpress = {
-            siteTitle = lib.mkOption {
-              type = lib.types.str;
-              default = "WordPress";
-            };
-
-            adminUser = lib.mkOption {
-              type = lib.types.str;
-              default = "admin";
-            };
-
-            adminEmail = lib.mkOption {
-              type = lib.types.str;
-              default = "admin@example.com";
-            };
-          };
-
-          mail = {
-            email = lib.mkOption {
-              type = lib.types.str;
-              description = "Sender email address used by this WordPress site.";
-            };
-
-            replyTo = lib.mkOption {
-              type = lib.types.nullOr lib.types.str;
-              default = null;
-              description =
-                "Optional Reply-To email address used by this WordPress site.";
-            };
-
-            smtp = {
-              host = lib.mkOption {
-                type = lib.types.str;
-                description = "SMTP host used by this WordPress site.";
+              wwwAlias = lib.mkOption {
+                type = lib.types.bool;
+                default = true;
               };
 
-              port = lib.mkOption {
-                type = lib.types.int;
-                description = "SMTP port used by this WordPress site.";
-              };
+              proxyPort = lib.mkOption { type = lib.types.int; };
 
-              secure = lib.mkOption {
-                type = lib.types.enum [ "tls" "ssl" "none" ];
-                description =
-                  "SMTP transport security used by this WordPress site.";
-              };
+              adminPort = lib.mkOption { type = lib.types.int; };
 
-              passwordFile = lib.mkOption {
+              phpMyAdminPort = lib.mkOption { type = lib.types.int; };
+
+              secretEnvFile = lib.mkOption {
                 type = lib.types.path;
-                description =
-                  "Path to the SMTP password file for this WordPress site.";
+                description = ''
+                  Path to a sops-nix environment file containing MYSQL_ROOT_PASSWORD,
+                  MYSQL_PASSWORD, and WORDPRESS_ADMIN_PASSWORD.
+                '';
+              };
+
+              backup.enable = lib.mkEnableOption "daily Restic backups for this WordPress site";
+
+              protected = {
+                enabled = lib.mkOption {
+                  type = lib.types.bool;
+                  default = false;
+                };
+
+                passwordFile = lib.mkOption {
+                  type = lib.types.nullOr lib.types.path;
+                  default = null;
+                  description = ''
+                    Path to an htpasswd-format file used by nginx basic auth.
+                  '';
+                };
+              };
+
+              wordpress = {
+                siteTitle = lib.mkOption {
+                  type = lib.types.str;
+                  default = "WordPress";
+                };
+
+                adminUser = lib.mkOption {
+                  type = lib.types.str;
+                  default = "admin";
+                };
+
+                adminEmail = lib.mkOption {
+                  type = lib.types.str;
+                  default = "admin@example.com";
+                };
+              };
+
+              mail = {
+                email = lib.mkOption {
+                  type = lib.types.str;
+                  description = "Sender email address used by this WordPress site.";
+                };
+
+                replyTo = lib.mkOption {
+                  type = lib.types.nullOr lib.types.str;
+                  default = null;
+                  description = "Optional Reply-To email address used by this WordPress site.";
+                };
+
+                smtp = {
+                  host = lib.mkOption {
+                    type = lib.types.str;
+                    description = "SMTP host used by this WordPress site.";
+                  };
+
+                  port = lib.mkOption {
+                    type = lib.types.int;
+                    description = "SMTP port used by this WordPress site.";
+                  };
+
+                  secure = lib.mkOption {
+                    type = lib.types.enum [
+                      "tls"
+                      "ssl"
+                      "none"
+                    ];
+                    description = "SMTP transport security used by this WordPress site.";
+                  };
+
+                  passwordFile = lib.mkOption {
+                    type = lib.types.path;
+                    description = "Path to the SMTP password file for this WordPress site.";
+                  };
+                };
+              };
+
+              database = {
+                name = lib.mkOption {
+                  type = lib.types.str;
+                  default = name;
+                };
+
+                user = lib.mkOption {
+                  type = lib.types.str;
+                  default = name;
+                };
               };
             };
-          };
-
-          database = {
-            name = lib.mkOption {
-              type = lib.types.str;
-              default = name;
-            };
-
-            user = lib.mkOption {
-              type = lib.types.str;
-              default = name;
-            };
-          };
-        };
-      }));
+          }
+        )
+      );
       default = { };
     };
 
@@ -1212,55 +1243,47 @@ in {
     assertions = [
       {
         assertion = siteList != [ ];
-        message =
-          "my.wordpressLiteSpeedProxy.sites must define at least one site.";
+        message = "my.wordpressLiteSpeedProxy.sites must define at least one site.";
       }
       {
-        assertion = (!cfg.hostAcme.enable)
-          || (cfg.hostAcme.environmentFile != null);
-        message =
-          "my.wordpressLiteSpeedProxy.hostAcme.environmentFile must be set when hostAcme is enabled.";
+        assertion = (!cfg.hostAcme.enable) || (cfg.hostAcme.environmentFile != null);
+        message = "my.wordpressLiteSpeedProxy.hostAcme.environmentFile must be set when hostAcme is enabled.";
       }
       {
         assertion = (!cfg.hostAcme.enable) || (cfg.acmeEmail != null);
-        message =
-          "my.wordpressLiteSpeedProxy.acmeEmail must be set when hostAcme is enabled.";
+        message = "my.wordpressLiteSpeedProxy.acmeEmail must be set when hostAcme is enabled.";
       }
       {
-        assertion = lib.length (lib.unique siteDomains)
-          == lib.length siteDomains;
-        message =
-          "my.wordpressLiteSpeedProxy.sites domains must be unique.";
+        assertion = lib.length (lib.unique siteDomains) == lib.length siteDomains;
+        message = "my.wordpressLiteSpeedProxy.sites domains must be unique.";
       }
       {
-        assertion = lib.all (siteInfo:
-          (!siteInfo.site.protected.enabled)
-          || (siteInfo.site.protected.passwordFile != null)) siteList;
-        message =
-          "my.wordpressLiteSpeedProxy.sites protected.passwordFile must be set when protected.enabled is true.";
+        assertion = lib.all (
+          siteInfo: (!siteInfo.site.protected.enabled) || (siteInfo.site.protected.passwordFile != null)
+        ) siteList;
+        message = "my.wordpressLiteSpeedProxy.sites protected.passwordFile must be set when protected.enabled is true.";
       }
       {
-        assertion = lib.length (lib.unique phpMyAdminPorts)
-          == lib.length phpMyAdminPorts;
-        message =
-          "my.wordpressLiteSpeedProxy.sites phpMyAdminPort values must be unique.";
+        assertion = lib.length (lib.unique phpMyAdminPorts) == lib.length phpMyAdminPorts;
+        message = "my.wordpressLiteSpeedProxy.sites phpMyAdminPort values must be unique.";
       }
       {
         assertion = lib.length (lib.unique adminPorts) == lib.length adminPorts;
-        message =
-          "my.wordpressLiteSpeedProxy.sites adminPort values must be unique.";
+        message = "my.wordpressLiteSpeedProxy.sites adminPort values must be unique.";
       }
       {
         assertion = lib.length (lib.unique proxyPorts) == lib.length proxyPorts;
-        message =
-          "my.wordpressLiteSpeedProxy.sites proxyPort values must be unique.";
+        message = "my.wordpressLiteSpeedProxy.sites proxyPort values must be unique.";
       }
     ];
 
     virtualisation.docker.enable = lib.mkDefault true;
     virtualisation.oci-containers.backend = lib.mkDefault "docker";
 
-    networking.firewall.allowedTCPPorts = [ 80 443 ];
+    networking.firewall.allowedTCPPorts = [
+      80
+      443
+    ];
 
     networking.firewall.allowedUDPPorts = [ 443 ];
 
@@ -1271,8 +1294,7 @@ in {
       virtualHosts = nginxVirtualHosts;
     };
 
-    users.users.nginx.extraGroups =
-      lib.optionals cfg.hostAcme.enable [ "acme" ];
+    users.users.nginx.extraGroups = lib.optionals cfg.hostAcme.enable [ "acme" ];
 
     security.acme = lib.mkIf cfg.hostAcme.enable {
       acceptTerms = true;
@@ -1317,13 +1339,11 @@ in {
           RemainAfterExit = true;
         };
         script = ''
-          ${dockerBin} network inspect ${sharedNetworkName} >/dev/null 2>&1 || ${dockerBin} network create ${sharedNetworkName} --subnet ${
-            configLib.networking.docker.getSubnet sharedNetworkName
-          }
-          ${lib.concatMapStringsSep "\n" (siteInfo:
-            "${dockerBin} network inspect ${siteInfo.networkName} >/dev/null 2>&1 || ${dockerBin} network create ${siteInfo.networkName} --subnet ${
-              configLib.networking.docker.getSubnet siteInfo.networkName
-            }") siteList}
+          ${dockerBin} network inspect ${sharedNetworkName} >/dev/null 2>&1 || ${dockerBin} network create ${sharedNetworkName} --subnet ${configLib.networking.docker.getSubnet sharedNetworkName}
+          ${lib.concatMapStringsSep "\n" (
+            siteInfo:
+            "${dockerBin} network inspect ${siteInfo.networkName} >/dev/null 2>&1 || ${dockerBin} network create ${siteInfo.networkName} --subnet ${configLib.networking.docker.getSubnet siteInfo.networkName}"
+          ) siteList}
         '';
       };
 
@@ -1334,11 +1354,16 @@ in {
           "network-online.target"
           "${redisName}.service"
           "wordpress-litespeed-proxy-network.service"
-        ] ++ mysqlServices ++ litespeedServices;
+        ]
+        ++ mysqlServices
+        ++ litespeedServices;
         wants = [ "network-online.target" ];
-        requires =
-          [ "${redisName}.service" "wordpress-litespeed-proxy-network.service" ]
-          ++ mysqlServices ++ litespeedServices;
+        requires = [
+          "${redisName}.service"
+          "wordpress-litespeed-proxy-network.service"
+        ]
+        ++ mysqlServices
+        ++ litespeedServices;
         path = [ pkgs.coreutils ];
         serviceConfig.Type = "oneshot";
         script = ''

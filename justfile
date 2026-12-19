@@ -171,6 +171,10 @@ check flake=repo:
 check-build:
     nix flake check "{{repo}}" {{override}}
 
+# Format every tracked Nix file with the nixfmt `just lint` checks against
+fmt:
+    cd "{{repo}}" && nix shell --inputs-from . nixpkgs#nixfmt -c bash -c 'git ls-files -z "*.nix" | xargs -0 nixfmt'
+
 # The linters come from this flake's locked inputs without evaluating the flake,
 # so this needs no secrets. Only nixpkgs-unstable's ast-grep reads Markdown.
 # Check the architecture rules, formatting, dead code and shell scripts (see docs/lint.md)

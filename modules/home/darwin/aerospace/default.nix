@@ -31,7 +31,18 @@ in
     settings = {
       config-version = 2;
       # Workspaces bound below; config-version 1 kept these alive implicitly.
-      persistent-workspaces = [ "1" "2" "3" "4" "5" "6" "7" "8" "9" "term" ];
+      persistent-workspaces = [
+        "1"
+        "2"
+        "3"
+        "4"
+        "5"
+        "6"
+        "7"
+        "8"
+        "9"
+        "term"
+      ];
       after-startup-command = [ ];
       on-window-detected = [
         {

@@ -19,7 +19,8 @@ let
   # expands formats, so the popups are opened through it.
   droner = "DRONER_CURRENT=#{q:session_name} DRONER_CWD=#{q:pane_current_path} DRONER_CLIENT=#{q:client_name} droner";
   dronerPopup = "tmux display-popup -c #{q:client_name} -E -w 80% -h 60% -T droner env ${droner}";
-in {
+in
+{
   home.packages = with pkgs; [ fzf ];
 
   programs.tmux = {

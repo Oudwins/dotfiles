@@ -113,187 +113,191 @@ in
 
   config = {
 
-  my.smtp.envFiles.solidtime = {
-    variable = "MAIL_PASSWORD";
-    units = [ "${serviceName}_app" "${serviceName}_scheduler" "${serviceName}_queue" ];
-  };
+    my.smtp.envFiles.solidtime = {
+      variable = "MAIL_PASSWORD";
+      units = [
+        "${serviceName}_app"
+        "${serviceName}_scheduler"
+        "${serviceName}_queue"
+      ];
+    };
 
-  systemd.tmpfiles.rules = [
-    "d ${dataDir} 0777 ${user} ${group} -"
-    # "d ${dataDir}/storage 0777 ${user} ${group} -"
-    "d ${dataDir}/logs 0777 ${user} ${group} -"
-    "d ${dataDir}/storage_app 0777 ${user} ${group} -"
-  ];
-
-  systemd.services."${serviceName}-network" = {
-    description = "Create Docker network for ${serviceName}";
-    after = [
-      "docker.service"
-      "docker.socket"
+    systemd.tmpfiles.rules = [
+      "d ${dataDir} 0777 ${user} ${group} -"
+      # "d ${dataDir}/storage 0777 ${user} ${group} -"
+      "d ${dataDir}/logs 0777 ${user} ${group} -"
+      "d ${dataDir}/storage_app 0777 ${user} ${group} -"
     ];
-    requires = [ "docker.service" ];
-    serviceConfig = {
-      Type = "oneshot";
-    };
-    script =
-      let
-        docker = config.virtualisation.oci-containers.backend;
-        dockerBin = "${pkgs.${docker}}/bin/${docker}";
-      in
-      ''
-        ${dockerBin} network inspect ${networkName} >/dev/null 2>&1 || ${dockerBin} network create ${networkName} --subnet 172.20.0.0/16
-      '';
-  };
 
-  systemd.services."${serviceName}_app" = {
-    after = [ "${serviceName}-network.service" ];
-    requires = [ "${serviceName}-network.service" ];
-  };
-
-  systemd.services."${serviceName}_scheduler" = {
-    after = [ "${serviceName}-network.service" ];
-    requires = [ "${serviceName}-network.service" ];
-  };
-
-  systemd.services."${serviceName}_queue" = {
-    after = [ "${serviceName}-network.service" ];
-    requires = [ "${serviceName}-network.service" ];
-  };
-
-  systemd.services."${serviceName}_db" = {
-    after = [ "${serviceName}-network.service" ];
-    requires = [ "${serviceName}-network.service" ];
-  };
-
-  systemd.services."${serviceName}_gotenberg" = {
-    after = [ "${serviceName}-network.service" ];
-    requires = [ "${serviceName}-network.service" ];
-  };
-
-  virtualisation.oci-containers.containers = {
-    solidtime_app = {
-      image = image;
-      user = "${user}:${group}";
-      autoStart = true;
-      serviceName = "${serviceName}_app";
-      ports = [
-        "${toString port}:8000"
+    systemd.services."${serviceName}-network" = {
+      description = "Create Docker network for ${serviceName}";
+      after = [
+        "docker.service"
+        "docker.socket"
       ];
-      volumes = [
-        # "${dataDir}/storage:/var/www/html/storage"
-        "${dataDir}/logs:/var/www/html/storage/logs"
-        "${dataDir}/storage_app:/var/www/html/storage/app"
-      ];
-      environment = {
-        CONTAINER_MODE = "http";
-        # VERY IMPORTANT THIS IS NOT SET TO TRUE. OTHERWISE ON CONTAINER RESTART WILL NUKE THE DB!
-        # AUTO_DB_MIGRATE = "true"; # Automatically ensures DB has all the right tables and shit on container startup
-      }
-      // environmentVariables;
-      environmentFiles = [
-        config.my.solidtime.environmentFile
-        config.my.smtp.envFiles.solidtime.path
-      ];
-      networks = [ networkName ];
-      dependsOn = [ "${serviceName}_db" ];
-    };
-
-    solidtime_scheduler = {
-      image = image;
-      user = "${user}:${group}";
-      autoStart = true;
-      serviceName = "${serviceName}_scheduler";
-      volumes = [
-        # "${dataDir}/storage:/var/www/html/storage"
-        "${dataDir}/logs:/var/www/html/storage/logs"
-        "${dataDir}/storage_app:/var/www/html/storage/app"
-      ];
-
-      environment = {
-        CONTAINER_MODE = "scheduler";
-      }
-      // environmentVariables;
-      environmentFiles = [
-        config.my.solidtime.environmentFile
-        config.my.smtp.envFiles.solidtime.path
-      ];
-      networks = [ networkName ];
-      dependsOn = [ "${serviceName}_db" ];
-    };
-
-    solidtime_queue = {
-      image = image;
-      user = "${user}:${group}";
-      autoStart = true;
-      serviceName = "${serviceName}_queue";
-      volumes = [
-        # "${dataDir}/storage:/var/www/html/storage"
-        "${dataDir}/logs:/var/www/html/storage/logs"
-        "${dataDir}/storage_app:/var/www/html/storage/app"
-      ];
-
-      environment = {
-        CONTAINER_MODE = "worker";
-        WORKER_COMMAND = "php /var/www/html/artisan queue:work";
-      }
-      // environmentVariables;
-
-      environmentFiles = [
-        config.my.solidtime.environmentFile
-        config.my.smtp.envFiles.solidtime.path
-      ];
-
-      networks = [ networkName ];
-      dependsOn = [ "${serviceName}_db" ];
-    };
-
-    solidtime_db = {
-      image = "postgres:15";
-      autoStart = true;
-      serviceName = "${serviceName}_db";
-      volumes = [
-        "${dataDir}/db:/var/lib/postgresql/data"
-      ];
-      environment = {
-        POSTGRES_DB = serviceName;
-        POSTGRES_USER = serviceName;
+      requires = [ "docker.service" ];
+      serviceConfig = {
+        Type = "oneshot";
       };
-      environmentFiles = [ config.my.solidtime.dbEnvironmentFile ];
-      networks = [ networkName ];
+      script =
+        let
+          docker = config.virtualisation.oci-containers.backend;
+          dockerBin = "${pkgs.${docker}}/bin/${docker}";
+        in
+        ''
+          ${dockerBin} network inspect ${networkName} >/dev/null 2>&1 || ${dockerBin} network create ${networkName} --subnet 172.20.0.0/16
+        '';
     };
 
-    solidtime_gotenberg = {
-      image = "gotenberg/gotenberg:8";
-      autoStart = true;
-      serviceName = "${serviceName}_gotenberg";
-      networks = [ networkName ];
+    systemd.services."${serviceName}_app" = {
+      after = [ "${serviceName}-network.service" ];
+      requires = [ "${serviceName}-network.service" ];
     };
-  };
 
-  # Set up SSL + Domain
-  services.nginx.virtualHosts."${host}" = {
-    useACMEHost = "${config.my.server.location}.${config.my.domain}";
-    addSSL = true;
-    locations."/" = {
-      proxyPass = "http://localhost:${toString port}";
-      proxyWebsockets = true; # Enable if needed
-      extraConfig = ''
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Host $host;
-        proxy_set_header X-Forwarded-Port $server_port;
-      '';
+    systemd.services."${serviceName}_scheduler" = {
+      after = [ "${serviceName}-network.service" ];
+      requires = [ "${serviceName}-network.service" ];
     };
-  };
 
-  my.dashboard.services.solidtime = {
-    label = "Solidtime";
-    description = "Time tracking";
-    url = "https://${host}";
-    category = "apps";
-    icon = "solidtime";
-  };
+    systemd.services."${serviceName}_queue" = {
+      after = [ "${serviceName}-network.service" ];
+      requires = [ "${serviceName}-network.service" ];
+    };
+
+    systemd.services."${serviceName}_db" = {
+      after = [ "${serviceName}-network.service" ];
+      requires = [ "${serviceName}-network.service" ];
+    };
+
+    systemd.services."${serviceName}_gotenberg" = {
+      after = [ "${serviceName}-network.service" ];
+      requires = [ "${serviceName}-network.service" ];
+    };
+
+    virtualisation.oci-containers.containers = {
+      solidtime_app = {
+        image = image;
+        user = "${user}:${group}";
+        autoStart = true;
+        serviceName = "${serviceName}_app";
+        ports = [
+          "${toString port}:8000"
+        ];
+        volumes = [
+          # "${dataDir}/storage:/var/www/html/storage"
+          "${dataDir}/logs:/var/www/html/storage/logs"
+          "${dataDir}/storage_app:/var/www/html/storage/app"
+        ];
+        environment = {
+          CONTAINER_MODE = "http";
+          # VERY IMPORTANT THIS IS NOT SET TO TRUE. OTHERWISE ON CONTAINER RESTART WILL NUKE THE DB!
+          # AUTO_DB_MIGRATE = "true"; # Automatically ensures DB has all the right tables and shit on container startup
+        }
+        // environmentVariables;
+        environmentFiles = [
+          config.my.solidtime.environmentFile
+          config.my.smtp.envFiles.solidtime.path
+        ];
+        networks = [ networkName ];
+        dependsOn = [ "${serviceName}_db" ];
+      };
+
+      solidtime_scheduler = {
+        image = image;
+        user = "${user}:${group}";
+        autoStart = true;
+        serviceName = "${serviceName}_scheduler";
+        volumes = [
+          # "${dataDir}/storage:/var/www/html/storage"
+          "${dataDir}/logs:/var/www/html/storage/logs"
+          "${dataDir}/storage_app:/var/www/html/storage/app"
+        ];
+
+        environment = {
+          CONTAINER_MODE = "scheduler";
+        }
+        // environmentVariables;
+        environmentFiles = [
+          config.my.solidtime.environmentFile
+          config.my.smtp.envFiles.solidtime.path
+        ];
+        networks = [ networkName ];
+        dependsOn = [ "${serviceName}_db" ];
+      };
+
+      solidtime_queue = {
+        image = image;
+        user = "${user}:${group}";
+        autoStart = true;
+        serviceName = "${serviceName}_queue";
+        volumes = [
+          # "${dataDir}/storage:/var/www/html/storage"
+          "${dataDir}/logs:/var/www/html/storage/logs"
+          "${dataDir}/storage_app:/var/www/html/storage/app"
+        ];
+
+        environment = {
+          CONTAINER_MODE = "worker";
+          WORKER_COMMAND = "php /var/www/html/artisan queue:work";
+        }
+        // environmentVariables;
+
+        environmentFiles = [
+          config.my.solidtime.environmentFile
+          config.my.smtp.envFiles.solidtime.path
+        ];
+
+        networks = [ networkName ];
+        dependsOn = [ "${serviceName}_db" ];
+      };
+
+      solidtime_db = {
+        image = "postgres:15";
+        autoStart = true;
+        serviceName = "${serviceName}_db";
+        volumes = [
+          "${dataDir}/db:/var/lib/postgresql/data"
+        ];
+        environment = {
+          POSTGRES_DB = serviceName;
+          POSTGRES_USER = serviceName;
+        };
+        environmentFiles = [ config.my.solidtime.dbEnvironmentFile ];
+        networks = [ networkName ];
+      };
+
+      solidtime_gotenberg = {
+        image = "gotenberg/gotenberg:8";
+        autoStart = true;
+        serviceName = "${serviceName}_gotenberg";
+        networks = [ networkName ];
+      };
+    };
+
+    # Set up SSL + Domain
+    services.nginx.virtualHosts."${host}" = {
+      useACMEHost = "${config.my.server.location}.${config.my.domain}";
+      addSSL = true;
+      locations."/" = {
+        proxyPass = "http://localhost:${toString port}";
+        proxyWebsockets = true; # Enable if needed
+        extraConfig = ''
+          proxy_set_header Host $host;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+          proxy_set_header X-Forwarded-Host $host;
+          proxy_set_header X-Forwarded-Port $server_port;
+        '';
+      };
+    };
+
+    my.dashboard.services.solidtime = {
+      label = "Solidtime";
+      description = "Time tracking";
+      url = "https://${host}";
+      category = "apps";
+      icon = "solidtime";
+    };
   };
 }

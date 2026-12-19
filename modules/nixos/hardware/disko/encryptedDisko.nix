@@ -23,10 +23,16 @@
           content = {
             type = "luks";
             name = "cryptroot";
-            extraFormatArgs = [ "--type" "luks2" ];
+            extraFormatArgs = [
+              "--type"
+              "luks2"
+            ];
             # Only used by disko in the live installer, not for boot unlocking.
             passwordFile = lib.mkDefault "/tmp/${config.networking.hostName}-luks-password";
-            settings.crypttabExtraOpts = [ "tries=0" "timeout=0" ];
+            settings.crypttabExtraOpts = [
+              "tries=0"
+              "timeout=0"
+            ];
             content = {
               type = "filesystem";
               format = "ext4";

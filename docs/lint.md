@@ -8,7 +8,7 @@ shell scripts. CI runs it on pushes to master and on every pull request
 | --- | --- | --- |
 | [ast-grep](https://ast-grep.github.io) | The architecture rules below | `sgconfig.yml`, `lint/rules/`, `lint/rule-tests/` |
 | [statix](https://github.com/oppiliappan/statix) | Nix anti-patterns | `statix.toml` |
-| [nixfmt](https://github.com/NixOS/nixfmt) | Nix formatting | `treefmt.toml` |
+| [nixfmt](https://github.com/NixOS/nixfmt) | Nix formatting; `just fmt` fixes it, and nvim formats with the same nixfmt on save | `treefmt.toml` |
 | [deadnix](https://github.com/astro/deadnix) | Unused Nix bindings and arguments | `treefmt.toml` |
 | [shellcheck](https://www.shellcheck.net) | Every tracked `*.sh` | `treefmt.toml` |
 

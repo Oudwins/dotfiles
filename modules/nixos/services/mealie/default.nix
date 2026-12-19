@@ -2,9 +2,9 @@
 
 let
   port = 9925;
-  domain =
-    "${config.my.services.mealie.subdomain}.${config.my.server.location}.${config.my.domain}";
-in {
+  domain = "${config.my.services.mealie.subdomain}.${config.my.server.location}.${config.my.domain}";
+in
+{
   imports = [
     ./backup.nix
     (configLib.relativeToRoot "modules/nixos/services/nginx")

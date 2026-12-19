@@ -5,7 +5,9 @@
 
 let
   inherit (config.my.sso) enabledFor;
-  host = service: "${config.my.services.media.${service}.subdomain}.${config.my.server.location}.${config.my.domain}";
+  host =
+    service:
+    "${config.my.services.media.${service}.subdomain}.${config.my.server.location}.${config.my.domain}";
   apps = {
     sonarr = [ "/feed" ];
     radarr = [ "/feed" ];
@@ -51,7 +53,9 @@ in
         map (
           service:
           lib.nameValuePair (host service) {
-            locations."/".proxyPass = lib.mkForce "http://127.0.0.1:${toString config.services.${service}.settings.server.port}";
+            locations."/".proxyPass = lib.mkForce "http://127.0.0.1:${
+              toString config.services.${service}.settings.server.port
+            }";
           }
         ) (lib.filter enabledFor servarr)
       );

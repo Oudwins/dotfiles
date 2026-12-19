@@ -1,4 +1,11 @@
-{ config, pkgs, configLib, lib, inputs, ... }@args:
+{
+  config,
+  pkgs,
+  configLib,
+  lib,
+  inputs,
+  ...
+}@args:
 
 let
   d = config.my.domains;
@@ -7,11 +14,16 @@ let
   mkPasswordSecretName = email: "mail/passwords/${email}";
 
   mkNoReplyEmail = domain: "no-reply@${domain}";
-  mkNoReplyMailConfig = { domain, replyTo ? null, }:
+  mkNoReplyMailConfig =
+    {
+      domain,
+      replyTo ? null,
+    }:
     let
       email = mkNoReplyEmail domain;
       file_path = mkPasswordSecretName email;
-    in {
+    in
+    {
       email = email;
       inherit replyTo;
       smtp = {
@@ -22,7 +34,8 @@ let
       };
     };
 
-in {
+in
+{
   imports = [
     (configLib.relativeToRoot "modules/nixos/core/server-base")
     inputs.simple-nixos-mailserver.nixosModules.default
@@ -37,8 +50,7 @@ in {
     # USERS
     (configLib.relativeToRoot "users/tmx/server.nix")
     (configLib.relativeToRoot "users/simone/nixos.nix")
-    (configLib.relativeToRoot
-      "modules/nixos/services/wordpress/lightspeed-proxy.nix")
+    (configLib.relativeToRoot "modules/nixos/services/wordpress/lightspeed-proxy.nix")
 
     # Services
     (configLib.relativeToRoot "modules/nixos/core/restic-backup.nix")
@@ -61,32 +73,42 @@ in {
   # (e.g. man configuration.nix or on https://nixos.org/nixos/options.html).
   system.stateVersion = "24.05"; # Did you read the comment?
 
-  sops.secrets = let
-    passwordSecretNames =
-      map mkPasswordSecretName (lib.attrNames config.mailserver.accounts);
-    mailPasswordSecrets = lib.listToAttrs (map (name: {
-      name = name;
-      value = {
-        owner = "nobody";
-        group = "nogroup";
-        mode = "0440";
-      };
-    }) (passwordSecretNames));
+  sops.secrets =
+    let
+      passwordSecretNames = map mkPasswordSecretName (lib.attrNames config.mailserver.accounts);
+      mailPasswordSecrets = lib.listToAttrs (
+        map (name: {
+          name = name;
+          value = {
+            owner = "nobody";
+            group = "nogroup";
+            mode = "0440";
+          };
+        }) (passwordSecretNames)
+      );
 
-  in {
-    "cloudflare/cert_credentials" = { owner = "root"; };
-    "wordpress_env_file/hfcom" = { owner = "root"; };
-    "wordpress_preview_basic_auth" = {
-      owner = "nginx";
-      group = "nginx";
-    };
-  } // mailPasswordSecrets // {
-    # Shared with the hosts whose services send as this account.
-    ${mkPasswordSecretName config.my.smtp.from} =
-      mailPasswordSecrets.${mkPasswordSecretName config.my.smtp.from} // {
-        sopsFile = configLib.secretFile "sops/shared/mail.yaml";
+    in
+    {
+      "cloudflare/cert_credentials" = {
+        owner = "root";
       };
-  };
+      "wordpress_env_file/hfcom" = {
+        owner = "root";
+      };
+      "wordpress_preview_basic_auth" = {
+        owner = "nginx";
+        group = "nginx";
+      };
+    }
+    // mailPasswordSecrets
+    // {
+      # Shared with the hosts whose services send as this account.
+      ${mkPasswordSecretName config.my.smtp.from} =
+        mailPasswordSecrets.${mkPasswordSecretName config.my.smtp.from}
+        // {
+          sopsFile = configLib.secretFile "sops/shared/mail.yaml";
+        };
+    };
 
   my.wordpressLiteSpeedProxy = {
     enable = true;
@@ -102,8 +124,7 @@ in {
       proxyPort = 18080;
       adminPort = 17080;
       phpMyAdminPort = 8080;
-      secretEnvFile =
-        config.sops.secrets."wordpress_env_file/hfcom".path;
+      secretEnvFile = config.sops.secrets."wordpress_env_file/hfcom".path;
       protected = {
         enabled = true;
         passwordFile = config.sops.secrets."wordpress_preview_basic_auth".path;
@@ -129,8 +150,7 @@ in {
       proxyPort = 18081;
       adminPort = 17081;
       phpMyAdminPort = 8081;
-      secretEnvFile =
-        config.sops.secrets."wordpress_env_file/hfcom".path;
+      secretEnvFile = config.sops.secrets."wordpress_env_file/hfcom".path;
 
       wordpress = {
         siteTitle = "Heike freire";
@@ -151,15 +171,24 @@ in {
 
   };
 
-  security.acme.certs."mail.${d.main}" = { domain = "mail.${d.main}"; };
+  security.acme.certs."mail.${d.main}" = {
+    domain = "mail.${d.main}";
+  };
 
   security.acme.acceptTerms = lib.mkDefault true;
   security.acme.defaults.email = lib.mkDefault config.my.email;
   security.acme.defaults.dnsProvider = lib.mkDefault "cloudflare";
   security.acme.defaults.environmentFile =
-    lib.mkDefault config.sops.secrets."cloudflare/cert_credentials".path;
+    lib.mkDefault
+      config.sops.secrets."cloudflare/cert_credentials".path;
 
-  networking.firewall.allowedTCPPorts = [ 25 143 465 587 993 ];
+  networking.firewall.allowedTCPPorts = [
+    25
+    143
+    465
+    587
+    993
+  ];
   # Railway (non-Pro) blocks outbound 25/465/587, so expose SMTPS on 2465 too.
   # NAT runs before the INPUT filter, so the rule above already admits it.
   networking.firewall.extraCommands = ''
@@ -179,8 +208,7 @@ in {
     stateVersion = 5;
     enableNixpkgsReleaseCheck = false;
     fqdn = "mail.${d.main}";
-    domains = lib.unique
-      (map getEmailDomain (lib.attrNames config.mailserver.accounts));
+    domains = lib.unique (map getEmailDomain (lib.attrNames config.mailserver.accounts));
 
     mailboxes.Trash = {
       auto = "subscribe";
@@ -204,95 +232,85 @@ in {
       autoIndex = true;
     };
 
-    accounts = let
-      wordpressMailEmails = lib.unique (map (item: item.value.mail.email)
-        (lib.attrsToList config.my.wordpressLiteSpeedProxy.sites));
-      wordpressMailAccounts = lib.listToAttrs (map (email: {
-        name = email;
-        value = {
-          passwordFile =
-            config.sops.secrets."${mkPasswordSecretName email}".path;
+    accounts =
+      let
+        wordpressMailEmails = lib.unique (
+          map (item: item.value.mail.email) (lib.attrsToList config.my.wordpressLiteSpeedProxy.sites)
+        );
+        wordpressMailAccounts = lib.listToAttrs (
+          map (email: {
+            name = email;
+            value = {
+              passwordFile = config.sops.secrets."${mkPasswordSecretName email}".path;
+            };
+          }) wordpressMailEmails
+        );
+      in
+      {
+        "postmaster@${d.main}" = {
+          aliases = [
+            "abuse@${d.main}"
+            "webmaster@${d.main}"
+          ];
+          passwordFile = config.sops.secrets.${mkPasswordSecretName "postmaster@${d.main}"}.path;
         };
-      }) wordpressMailEmails);
-    in {
-      "postmaster@${d.main}" = {
-        aliases = [ "abuse@${d.main}" "webmaster@${d.main}" ];
-        passwordFile = config.sops.secrets.${
-            mkPasswordSecretName "postmaster@${d.main}"
-          }.path;
-      };
-      # main
-      "hola@${d.main}" = {
-        passwordFile =
-          config.sops.secrets.${mkPasswordSecretName "hola@${d.main}"}.path;
-      };
-      "team@${d.main}" = {
-        passwordFile =
-          config.sops.secrets.${mkPasswordSecretName "team@${d.main}"}.path;
-      };
+        # main
+        "hola@${d.main}" = {
+          passwordFile = config.sops.secrets.${mkPasswordSecretName "hola@${d.main}"}.path;
+        };
+        "team@${d.main}" = {
+          passwordFile = config.sops.secrets.${mkPasswordSecretName "team@${d.main}"}.path;
+        };
 
-      # TM
-      "tm@${config.my.domain}" = {
-        passwordFile =
-          config.sops.secrets.${mkPasswordSecretName "tm@${config.my.domain}"}.path;
-      };
-      "wall@${config.my.domain}" = {
-        passwordFile = config.sops.secrets.${
-            mkPasswordSecretName "wall@${config.my.domain}"
-          }.path;
-      };
-      "void@${config.my.domain}" = {
-        passwordFile = config.sops.secrets.${
-            mkPasswordSecretName "void@${config.my.domain}"
-          }.path;
-      };
-      # Agent inbox: el@ plus anything prefixed el-
-      "el@${config.my.domain}" = {
-        passwordFile =
-          config.sops.secrets.${mkPasswordSecretName "el@${config.my.domain}"}.path;
-        aliasesRegexp =
-          [ "/^el-.+@${lib.escapeRegex config.my.domain}$/" ];
-      };
+        # TM
+        "tm@${config.my.domain}" = {
+          passwordFile = config.sops.secrets.${mkPasswordSecretName "tm@${config.my.domain}"}.path;
+        };
+        "wall@${config.my.domain}" = {
+          passwordFile = config.sops.secrets.${mkPasswordSecretName "wall@${config.my.domain}"}.path;
+        };
+        "void@${config.my.domain}" = {
+          passwordFile = config.sops.secrets.${mkPasswordSecretName "void@${config.my.domain}"}.path;
+        };
+        # Agent inbox: el@ plus anything prefixed el-
+        "el@${config.my.domain}" = {
+          passwordFile = config.sops.secrets.${mkPasswordSecretName "el@${config.my.domain}"}.path;
+          aliasesRegexp = [ "/^el-.+@${lib.escapeRegex config.my.domain}$/" ];
+        };
 
-      # Service notifications (vaultwarden, gitea, grafana, ...)
-      ${config.my.smtp.from} = {
-        passwordFile = config.sops.secrets.${mkPasswordSecretName config.my.smtp.from}.path;
-      };
+        # Service notifications (vaultwarden, gitea, grafana, ...)
+        ${config.my.smtp.from} = {
+          passwordFile = config.sops.secrets.${mkPasswordSecretName config.my.smtp.from}.path;
+        };
 
-      # Heike
-      "secretaria@${d.heike}" = {
-        aliases = [ "tristanmayo@${d.heike}" ];
-        passwordFile = config.sops.secrets.${
-            mkPasswordSecretName "secretaria@${d.heike}"
-          }.path;
-      };
+        # Heike
+        "secretaria@${d.heike}" = {
+          aliases = [ "tristanmayo@${d.heike}" ];
+          passwordFile = config.sops.secrets.${mkPasswordSecretName "secretaria@${d.heike}"}.path;
+        };
 
-      "academia@${d.heike}" = {
-        passwordFile = config.sops.secrets.${
-            mkPasswordSecretName "academia@${d.heike}"
-          }.path;
-      };
+        "academia@${d.heike}" = {
+          passwordFile = config.sops.secrets.${mkPasswordSecretName "academia@${d.heike}"}.path;
+        };
 
-      # path
-      "contact@${d.path}" = {
-        passwordFile =
-          config.sops.secrets.${mkPasswordSecretName "contact@${d.path}"}.path;
-        catchAll = [ d.path ];
-        # catchAll only covers receiving; this lets it send as any address too.
-        # No "+" so tagged mail to real accounts (x+tag@) still reaches them.
-        aliasesRegexp = [ "/^[^+]+@${lib.escapeRegex d.path}$/" ];
-      };
-      "matilda@${d.path}" = {
-        passwordFile =
-          config.sops.secrets.${mkPasswordSecretName "matilda@${d.path}"}.path;
-      };
-      # un
-      "contact@${d.un}" = {
-        passwordFile =
-          config.sops.secrets.${mkPasswordSecretName "contact@${d.un}"}.path;
-      };
+        # path
+        "contact@${d.path}" = {
+          passwordFile = config.sops.secrets.${mkPasswordSecretName "contact@${d.path}"}.path;
+          catchAll = [ d.path ];
+          # catchAll only covers receiving; this lets it send as any address too.
+          # No "+" so tagged mail to real accounts (x+tag@) still reaches them.
+          aliasesRegexp = [ "/^[^+]+@${lib.escapeRegex d.path}$/" ];
+        };
+        "matilda@${d.path}" = {
+          passwordFile = config.sops.secrets.${mkPasswordSecretName "matilda@${d.path}"}.path;
+        };
+        # un
+        "contact@${d.un}" = {
+          passwordFile = config.sops.secrets.${mkPasswordSecretName "contact@${d.un}"}.path;
+        };
 
-    } // wordpressMailAccounts;
+      }
+      // wordpressMailAccounts;
 
   };
 }

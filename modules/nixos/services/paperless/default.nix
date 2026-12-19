@@ -56,7 +56,10 @@
 
   my.smtp.envFiles.paperless = {
     variable = "PAPERLESS_EMAIL_HOST_PASSWORD";
-    units = [ "paperless-web" "paperless-task-queue" ];
+    units = [
+      "paperless-web"
+      "paperless-task-queue"
+    ];
   };
 
   # Set up SSL + Domain
