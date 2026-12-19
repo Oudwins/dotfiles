@@ -9,9 +9,9 @@
 
 let
   d = config.my.domains;
-  getEmailDomain = email: builtins.elemAt (lib.splitString "@" email) 1;
 
   mkPasswordSecretName = email: "mail/passwords/${email}";
+  mkDkimSecretName = domain: "mail/dkim/${domain}";
 
   mkNoReplyEmail = domain: "no-reply@${domain}";
   mkNoReplyMailConfig =
@@ -38,7 +38,7 @@ in
 {
   imports = [
     (configLib.relativeToRoot "modules/nixos/core/server-base")
-    inputs.simple-nixos-mailserver.nixosModules.default
+    (configLib.relativeToRoot "modules/nixos/services/mail")
     # Secrets
     (configLib.relativeToRoot "modules/nixos/core/sops")
     # TYPE OF MACHINE
@@ -108,7 +108,10 @@ in
         // {
           sopsFile = configLib.secretFile "sops/shared/mail.yaml";
         };
-    };
+    }
+    // lib.genAttrs (map mkDkimSecretName config.mailserver.domains) (_: {
+      owner = "rspamd";
+    });
 
   my.wordpressLiteSpeedProxy = {
     enable = true;
@@ -171,10 +174,6 @@ in
 
   };
 
-  security.acme.certs."mail.${d.main}" = {
-    domain = "mail.${d.main}";
-  };
-
   security.acme.acceptTerms = lib.mkDefault true;
   security.acme.defaults.email = lib.mkDefault config.my.email;
   security.acme.defaults.dnsProvider = lib.mkDefault "cloudflare";
@@ -199,38 +198,31 @@ in
     iptables -t nat -D PREROUTING -p tcp --dport 2465 -j REDIRECT --to-ports 465 2>/dev/null || true
   '';
 
-  # nixos-mailserver requires a local DNSSEC-validating resolver
-  services.unbound.enable = true;
+  # The public mail host: `just dns` publishes these domains' records (docs/mail.md).
+  services.mailHosting = {
+    dns.enable = true;
+    reportAddress = "postmaster@${d.main}";
+    # Others send for this domain too, so its SPF and DMARC are edited by hand.
+    domains.${d.heike}.records = "server";
+  };
 
   mailserver = {
-    enable = true;
     enableManageSieve = true; # for rules
     stateVersion = 5;
-    enableNixpkgsReleaseCheck = false;
     fqdn = "mail.${d.main}";
-    domains = lib.unique (map getEmailDomain (lib.attrNames config.mailserver.accounts));
 
     mailboxes.Trash = {
       auto = "subscribe";
       special_use = "\\Trash";
     };
-    mailboxes.Junk = {
-      auto = "subscribe";
-      special_use = "\\Junk";
-    };
 
-    x509.useACMEHost = "mail.${d.main}";
+    # Signing keys live in sops, so `just dns` publishes the matching public keys.
+    dkim.domains = lib.genAttrs config.mailserver.domains (domain: {
+      selectors.mail.keyFile = config.sops.secrets.${mkDkimSecretName domain}.path;
+    });
 
     # For connecting with gmail
     enablePop3Ssl = true;
-
-    # full text search & don't store indexes with emails
-    indexDir = "/var/lib/dovecot/indices";
-    fullTextSearch = {
-      enable = true;
-      # index new email as they arrive
-      autoIndex = true;
-    };
 
     accounts =
       let
