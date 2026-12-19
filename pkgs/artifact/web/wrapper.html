@@ -24,7 +24,14 @@
   #toolbar > [disabled] { color: var(--muted); cursor: default; background: none; }
   #menu { position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%); width: 260px; max-height: 50vh; overflow: auto; padding: 4px;
     background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .45); z-index: 3; }
-  body.panel #menu { left: calc(50% - 180px); }
+  body.panel #menu, body.panel #share { left: calc(50% - 180px); }
+  #share { position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%); width: 340px; max-height: 60vh; overflow: auto; padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / .45); z-index: 3; }
+  #share .row { display: flex; align-items: center; gap: 6px; }
+  #share select, #share input { min-width: 0; padding: 4px 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+  #share input { flex: 1; }
+  #share .link { border-top: 1px solid var(--border); padding-top: 8px; }
   #menu button { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 6px; text-align: left; }
   #menu button:hover, #menu button.on { background: #1f1f1f; }
   .muted { color: var(--muted); }
@@ -87,6 +94,12 @@ const CONFIG = {{.Config}};
     error: null,
     replies: {},
     agent: {},
+    // Public links: the menu, its links, the hours chosen and one starting.
+    share: false,
+    shares: [],
+    shareHours: 72,
+    sharing: false,
+    shareError: null,
   };
   const latest = () => (state.data ? state.data.latest : CONFIG.latest);
   const rawURL = () => `${RAW}/${CONFIG.id}/@${state.version}/${encode(state.page)}`;
@@ -145,6 +158,7 @@ const CONFIG = {{.Config}};
         state.toast = data.latest;
       }
       if (changed) sendPins();
+      if (state.share) state.shares = await api("/shares");
     } catch (error) {
       // 403: a tagged device, or another tailnet's.
       if (error.status === 401 || error.status === 403) state.readOnly = true;
@@ -193,6 +207,44 @@ const CONFIG = {{.Config}};
     render();
   });
 
+  async function shareAct(run) {
+    state.shareError = null;
+    try {
+      state.shares = await run();
+    } catch (error) {
+      state.shareError = error.message;
+    }
+    render();
+  }
+
+  function toggleShare() {
+    state.share = !state.share;
+    state.menu = false;
+    if (state.share) shareAct(() => api("/shares"));
+    render();
+  }
+
+  async function createShare() {
+    state.sharing = true;
+    render();
+    await shareAct(async () => {
+      await api("/shares", { version: state.version, hours: state.shareHours });
+      return api("/shares");
+    });
+    state.sharing = false;
+    render();
+  }
+
+  async function copy(input, button) {
+    try {
+      await navigator.clipboard.writeText(input.value);
+    } catch {
+      input.select();
+      document.execCommand("copy");
+    }
+    button.textContent = "Copied";
+  }
+
   function setCommenting(on) {
     state.commenting = on;
     post({ type: "mode", on });
@@ -217,17 +269,47 @@ const CONFIG = {{.Config}};
     for (const [unit, size] of [["d", 86400], ["h", 3600], ["m", 60]]) if (seconds >= size) return Math.floor(seconds / size) + unit;
   }
 
+  function left(iso) {
+    const seconds = Math.max(0, (Date.parse(iso) - Date.now()) / 1000);
+    for (const [unit, size] of [["d", 86400], ["h", 3600], ["m", 60]]) if (seconds >= size) return Math.floor(seconds / size) + unit;
+    return "<1m";
+  }
+
   function toolbar() {
     const open = pageThreads().filter((t) => !t.resolved).length;
     return h("div", { id: "toolbar" },
       h("button", { class: state.menu ? "on mono" : "mono", disabled: !state.data, title: "Versions",
-        onclick: () => { state.menu = !state.menu; render(); } },
+        onclick: () => { state.menu = !state.menu; state.share = false; render(); } },
         `v${state.version}${state.version === latest() ? " · latest" : ""} ▾`),
       h("button", { class: state.panel ? "on" : "", onclick: () => { state.panel = !state.panel; render(); } }, `Comments ${open}`),
       h("button", { class: "comment" + (state.commenting ? " on" : ""), disabled: state.readOnly || !state.data,
         title: state.readOnly ? "Commenting needs a Tailscale user on this tailnet, not a tagged device" : "Click an element or select text (Esc to stop)",
         onclick: () => setCommenting(!state.commenting) }, state.commenting ? "Commenting…" : "Comment"),
-      h("a", { href: rawURL(), target: "_blank", rel: "noopener", title: "Open this page without the toolbar" }, "Raw ↗"));
+      h("a", { href: rawURL(), target: "_blank", rel: "noopener", title: "Open this page without the toolbar" }, "Raw ↗"),
+      CONFIG.sharing && h("button", { class: state.share ? "on" : "", disabled: state.readOnly || !state.data,
+        title: state.readOnly ? "Sharing needs a Tailscale user on this tailnet" : "A temporary public link to this version",
+        onclick: toggleShare }, "Share"));
+  }
+
+  function shareMenu() {
+    return h("div", { id: "share" },
+      h("div", { class: "row" }, h("strong", {}, "Share publicly"), h("span", { class: "badge" }, `v${state.version}`)),
+      h("div", { class: "muted small" }, "Anyone with the link can open this version's files, without logging in, until it expires or you revoke it."),
+      h("div", { class: "row" },
+        h("select", { "aria-label": "Expires after", disabled: state.sharing, onchange: (e) => (state.shareHours = Number(e.target.value)) },
+          [[1, "1 hour"], [24, "24 hours"], [72, "72 hours"], [168, "7 days"]].map(([hours, label]) =>
+            h("option", { value: hours, selected: hours === state.shareHours }, label))),
+        h("button", { class: "btn primary", disabled: state.sharing, onclick: createShare }, state.sharing ? "Starting tunnel…" : "Create link")),
+      state.shareError && h("div", { class: "error" }, state.shareError),
+      state.shares.map((s) => {
+        const input = h("input", { class: "mono small", readonly: true, value: s.url, "aria-label": `Link to v${s.version}` });
+        const copyButton = h("button", { class: "btn", onclick: () => copy(input, copyButton) }, "Copy");
+        return h("div", { class: "link", "data-share": s.id },
+          h("div", { class: "row small" }, h("span", { class: "badge" }, `v${s.version}`),
+            h("span", { class: "muted", title: new Date(s.expires).toLocaleString() }, `expires in ${left(s.expires)}`)),
+          h("div", { class: "row" }, input, copyButton,
+            h("button", { class: "btn", onclick: () => shareAct(() => api(`/shares/${s.id}/revoke`, {})) }, "Revoke")));
+      }));
   }
 
   function menu() {
@@ -309,6 +391,7 @@ const CONFIG = {{.Config}};
     ui.replaceChildren(...[
       toolbar(),
       state.menu && state.data && menu(),
+      state.share && shareMenu(),
       state.panel && panel(),
       state.toast && h("div", { id: "toast" }, h("span", {}, `v${state.toast} was published`),
         state.version !== state.toast && h("button", { onclick: () => setVersion(state.toast) }, "View"),
