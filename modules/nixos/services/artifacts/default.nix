@@ -14,6 +14,9 @@
 #     anchors comments. It's another origin, so an artifact's own scripts can't
 #     comment, or read comments, as the viewer.
 #
+# sharing.nix adds the toolbar's Share: a temporary public link to one
+# version for someone off the tailnet, published by the share service.
+#
 # A directory's URL serves its index.html. The bucket can't be listed
 # anonymously; `artifact list` asks the upload server.
 #
@@ -63,6 +66,11 @@ in
       type = lib.types.ints.positive;
       default = 180;
       description = "Days after its last upload that an artifact's file is deleted.";
+    };
+    shareSocket = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "The share service's API, for the toolbar's Share (sharing.nix sets it); null hides Share.";
     };
   };
 
@@ -150,30 +158,36 @@ in
       ];
       wantedBy = [ "multi-user.target" ];
       serviceConfig = {
-        ExecStart = lib.escapeShellArgs [
-          (lib.getExe pkgs.artifact)
-          "serve"
-          "-endpoint"
-          "http://${rustfs}"
-          "-bucket"
-          bucket
-          "-access-key"
-          bucket
-          "-secret-key-file"
-          "%d/secret-key"
-          "-token-file"
-          "%d/token"
-          "-max-size"
-          (toString maxSize)
-          "-state-dir"
-          "%S/artifacts"
-          "-public-url"
-          cfg.url
-          "-raw-url"
-          "https://${rawHost}"
-          "-expire-days"
-          (toString cfg.expireDays)
-        ];
+        ExecStart = lib.escapeShellArgs (
+          [
+            (lib.getExe pkgs.artifact)
+            "serve"
+            "-endpoint"
+            "http://${rustfs}"
+            "-bucket"
+            bucket
+            "-access-key"
+            bucket
+            "-secret-key-file"
+            "%d/secret-key"
+            "-token-file"
+            "%d/token"
+            "-max-size"
+            (toString maxSize)
+            "-state-dir"
+            "%S/artifacts"
+            "-public-url"
+            cfg.url
+            "-raw-url"
+            "https://${rawHost}"
+            "-expire-days"
+            (toString cfg.expireDays)
+          ]
+          ++ lib.optionals (cfg.shareSocket != null) [
+            "-share-socket"
+            cfg.shareSocket
+          ]
+        );
         # Each artifact's versions and comment threads.
         StateDirectory = "artifacts";
         LoadCredential = [
