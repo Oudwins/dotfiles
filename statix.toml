@@ -8,7 +8,6 @@ disabled = ["repeated_keys"]
 ignore = [
   "hosts/iss-dev/default.nix",
   "hosts/iss/default.nix",
-  "hosts/nixos/home.nix",
   "modules/darwin/pkgs/homebrew/default.nix",
   "modules/home/common/git/default.nix",
   "modules/nixos/desktop/base/default.nix",
