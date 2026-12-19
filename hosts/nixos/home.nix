@@ -39,6 +39,20 @@
         After = [ "sops-nix.service" ];
         Wants = [ "sops-nix.service" ];
       };
+      # Connect it once with OAuth in Executor.
+      services.executor.mcpServers.clips = {
+        name = "Clips";
+        description = "QA recordings: transcripts, frames and browser context";
+        endpoint = "http://127.0.0.1:${toString config.services.clips.port}/_agent-native/mcp";
+        authentication = "oauth2";
+      };
+      my.dashboard.services.clips = {
+        label = "Clips";
+        description = "QA screen recordings";
+        url = "http://127.0.0.1:${toString config.services.clips.port}";
+        category = "apps";
+        icon = "mdi-record-rec";
+      };
 
       # Installed outside Nix; this is the port it listens on.
       my.dashboard.services.t3code = {
