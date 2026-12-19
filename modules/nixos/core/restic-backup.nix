@@ -53,13 +53,16 @@ in
 
   config = lib.mkIf (cfg != { }) {
     systemd.tmpfiles.rules =
-      (lib.optionals (!config.my.sops.enable) [
-        "z /run/secrets/restic/environment 440 root ${config.users.groups.backup.name} -"
-        "z /run/secrets/restic/password 440 root ${config.users.groups.backup.name} -"
-        "z /run/secrets/healthchecks-ping-key 440 root ${config.users.groups.backup.name} -"
-      ] ++ lib.mapAttrsToList (
-        name: _: "z /run/secrets/restic/repository-${name} 440 root ${config.users.groups.backup.name} -"
-      ) cfg)
+      (
+        lib.optionals (!config.my.sops.enable) [
+          "z /run/secrets/restic/environment 440 root ${config.users.groups.backup.name} -"
+          "z /run/secrets/restic/password 440 root ${config.users.groups.backup.name} -"
+          "z /run/secrets/healthchecks-ping-key 440 root ${config.users.groups.backup.name} -"
+        ]
+        ++ lib.mapAttrsToList (
+          name: _: "z /run/secrets/restic/repository-${name} 440 root ${config.users.groups.backup.name} -"
+        ) cfg
+      )
       ++ lib.mapAttrsToList (
         name: value: "d /var/cache/restic-backups-${name} 700 ${value.user} ${value.user} -"
       ) cfg;
@@ -100,9 +103,11 @@ in
       {
         inherit (value) user;
         initialize = true;
-        repositoryFile = if config.my.sops.enable
-          then config.sops.templates.${repositoryTemplateName name}.path
-          else "/run/secrets/restic/repository-${name}";
+        repositoryFile =
+          if config.my.sops.enable then
+            config.sops.templates.${repositoryTemplateName name}.path
+          else
+            "/run/secrets/restic/repository-${name}";
         environmentFile =
           config.sops.secrets."restic/environment".path or "/run/secrets/restic/environment";
         passwordFile = config.sops.secrets."restic/password".path or "/run/secrets/restic/password";

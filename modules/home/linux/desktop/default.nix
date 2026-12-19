@@ -1,4 +1,9 @@
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 {
   programs.brave = {
@@ -20,9 +25,11 @@
 
   programs.rofi = {
     enable = true;
-    theme = config.home.homeDirectory
-      + "/dotfiles/home-files/tmx/.config/rofi/themes/erebus.rasi";
-    plugins = [ pkgs.rofi-calc pkgs.rofi-emoji ];
+    theme = config.home.homeDirectory + "/dotfiles/home-files/tmx/.config/rofi/themes/erebus.rasi";
+    plugins = [
+      pkgs.rofi-calc
+      pkgs.rofi-emoji
+    ];
     extraConfig = {
       kb-clear-line = "Control+c,Control+u";
       kb-row-up = "Up,Control+k,Shift+Tab";
@@ -41,17 +48,17 @@
 
   # rofi rebuilds the drun desktop cache when the file is missing, so drop it
   # on every switch to pick up newly installed apps.
-  home.activation.invalidateRofiDrunCache =
-    lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      run rm -f "${config.xdg.cacheHome}/rofi-drun-desktop.cache"
-    '';
+  home.activation.invalidateRofiDrunCache = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    run rm -f "${config.xdg.cacheHome}/rofi-drun-desktop.cache"
+  '';
 
   dconf.settings = {
     "org/gnome/desktop/background" = {
-      picture-uri-dark =
-        "file://${pkgs.nixos-artwork.wallpapers.nineish-dark-gray.src}";
+      picture-uri-dark = "file://${pkgs.nixos-artwork.wallpapers.nineish-dark-gray.src}";
     };
-    "org/gnome/desktop/interface" = { color-scheme = "prefer-dark"; };
+    "org/gnome/desktop/interface" = {
+      color-scheme = "prefer-dark";
+    };
   };
 
   gtk = {

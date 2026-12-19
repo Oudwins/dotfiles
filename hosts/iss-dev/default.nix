@@ -2,12 +2,13 @@
 # your system.  Help is available in the configuration.nix(5) man page
 # and in the NixOS manual (accessible by running ‘nixos-help’).
 
-{ config
-, pkgs
-, configLib
-, lib
-, inputs
-, ...
+{
+  config,
+  pkgs,
+  configLib,
+  lib,
+  inputs,
+  ...
 }@args:
 
 let
@@ -74,16 +75,14 @@ in
     let
       passwordSecretNames = map mkPasswordSecretName (lib.attrNames config.mailserver.accounts);
       mailPasswordSecrets = lib.listToAttrs (
-        map
-          (name: {
-            name = name;
-            value = {
-              owner = "nobody";
-              group = "nogroup";
-              mode = "0440";
-            };
-          })
-          passwordSecretNames
+        map (name: {
+          name = name;
+          value = {
+            owner = "nobody";
+            group = "nogroup";
+            mode = "0440";
+          };
+        }) passwordSecretNames
       );
     in
     {
@@ -206,14 +205,12 @@ in
           map (item: item.value.mail.email) (lib.attrsToList config.my.wordpressLiteSpeedProxy.sites)
         );
         wordpressMailAccounts = lib.listToAttrs (
-          map
-            (email: {
-              name = email;
-              value = {
-                passwordFile = config.sops.secrets."${mkPasswordSecretName email}".path;
-              };
-            })
-            wordpressMailEmails
+          map (email: {
+            name = email;
+            value = {
+              passwordFile = config.sops.secrets."${mkPasswordSecretName email}".path;
+            };
+          }) wordpressMailEmails
         );
       in
       {

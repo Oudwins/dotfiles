@@ -3,7 +3,13 @@
 # <subdomain>.<location>.<domain>. The token gates the API, /mcp and the UI;
 # open the UI once at https://<host>/?_token=<token>. Declare MCP servers
 # with home-manager.users.executor.services.executor.mcpServers.<slug>.
-{ config, configLib, inputs, lib, ... }:
+{
+  config,
+  configLib,
+  inputs,
+  lib,
+  ...
+}:
 
 let
   cfg = config.services.executor;
@@ -54,7 +60,10 @@ in
       };
     };
 
-    networking.firewall.allowedTCPPorts = [ 80 443 ];
+    networking.firewall.allowedTCPPorts = [
+      80
+      443
+    ];
 
     services.nginx.virtualHosts.${host} = {
       useACMEHost = "${config.my.server.location}.${config.my.domain}";
