@@ -21,18 +21,23 @@ import (
 
 // With FAKE_TUNNEL set, the test binary stands in for `cloudflared tunnel
 // --url <origin>`: "up" prints a new trycloudflare.com URL and waits to be
-// killed, "die" does the same but exits soon after, "fail" exits at once and
-// "slow" never comes up. It writes its PID to FAKE_TUNNEL_PIDS.
+// killed; "die" does the same, except that its first run exits soon after
+// and its second exits at once; "fail" exits at once and "slow" never comes
+// up. It writes its PID to FAKE_TUNNEL_PIDS.
 func TestMain(m *testing.M) {
 	mode := os.Getenv("FAKE_TUNNEL")
 	if mode == "" {
 		os.Exit(m.Run())
 	}
 	os.WriteFile(filepath.Join(os.Getenv("FAKE_TUNNEL_PIDS"), strconv.Itoa(os.Getpid())), nil, 0o600)
+	runs, _ := os.ReadDir(os.Getenv("FAKE_TUNNEL_PIDS"))
+	if mode == "die" && len(runs) == 2 {
+		mode = "fail"
+	}
 	switch mode {
 	case "up", "die":
 		fmt.Fprintf(os.Stderr, "INF |  https://fake-%d.trycloudflare.com  |\n", os.Getpid())
-		if mode == "die" {
+		if mode == "die" && len(runs) == 1 {
 			time.Sleep(300 * time.Millisecond)
 			os.Exit(1)
 		}
@@ -57,7 +62,7 @@ func start(t *testing.T, mode string) *fixture {
 	t.Setenv("FAKE_TUNNEL_PIDS", f.pids)
 	log.SetOutput(f.log)
 	f.s = &service{tunnelCommand: os.Args[0], data: t.TempDir(), hours: []int{1, 24, 72, 168}, maxShares: 3, maxSize: 1 << 20,
-		startTimeout: 2 * time.Second, unit: time.Hour, shares: map[string]*share{}, byToken: map[string]*share{}}
+		startTimeout: 2 * time.Second, retry: 50 * time.Millisecond, unit: time.Hour, shares: map[string]*share{}, byToken: map[string]*share{}}
 	f.origin = httptest.NewServer(f.s.serveOrigin())
 	f.s.origin = f.origin.Listener.Addr().String()
 	f.api = httptest.NewServer(f.s.serveAPI())

@@ -77,6 +77,8 @@ type service struct {
 	maxShares     int
 	maxSize       int64
 	startTimeout  time.Duration
+	// How long a dead tunnel waits before starting again.
+	retry time.Duration
 	// What a share's hours are; tests shorten it.
 	unit time.Duration
 
@@ -99,7 +101,7 @@ func main() {
 	flag.Parse()
 
 	s := &service{tunnelCommand: *tunnelCommand, origin: *origin, data: *data, maxShares: *maxShares, maxSize: *maxSize,
-		startTimeout: *startTimeout, unit: time.Hour, shares: map[string]*share{}, byToken: map[string]*share{}}
+		startTimeout: *startTimeout, retry: 5 * time.Second, unit: time.Hour, shares: map[string]*share{}, byToken: map[string]*share{}}
 	for _, field := range strings.Split(*hours, ",") {
 		h, err := strconv.Atoi(strings.TrimSpace(field))
 		if err != nil || h < 1 {
@@ -204,7 +206,11 @@ func (s *service) present(sh *share) share {
 	shown.URL = ""
 	if s.tunnel != nil && s.tunnel.host != "" {
 		// A directory's index.html is its own URL.
-		shown.URL = s.tunnel.host + "/" + sh.token + "/" + (&url.URL{Path: strings.TrimSuffix(sh.Entry, "index.html")}).EscapedPath()
+		entry := sh.Entry
+		if entry == "index.html" || strings.HasSuffix(entry, "/index.html") {
+			entry = strings.TrimSuffix(entry, "index.html")
+		}
+		shown.URL = s.tunnel.host + "/" + sh.token + "/" + (&url.URL{Path: entry}).EscapedPath()
 	}
 	return shown
 }
@@ -398,11 +404,18 @@ func (s *service) startTunnel() *tunnel {
 			log.Print("tunnel stopped")
 			return
 		}
-		// It died under running shares: they come back at a new hostname.
+		// It died under running shares: they come back at a new hostname,
+		// trying again until one comes up or they've all ended.
 		log.Printf("tunnel exited: %v", err)
 		s.tunnel = nil
-		if t.host != "" && len(s.shares) > 0 {
-			s.startTunnel()
+		if len(s.shares) > 0 {
+			time.AfterFunc(s.retry, func() {
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				if s.tunnel == nil && len(s.shares) > 0 {
+					s.startTunnel()
+				}
+			})
 		}
 	}()
 	return t

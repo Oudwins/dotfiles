@@ -683,11 +683,12 @@ pkgs.testers.runNixOSTest {
         assert code(f"http://{ip}/", "-H 'Host: ${host}'") == "200"
         for target in [f"http://{ip}/", f"http://{gateway}/"]:
             assert machine.succeed(f"{inside} curl -s -o /dev/null -w '%{{http_code}}' --max-time 3 {target} || true").strip() == "000", target
-        # Nor the tailnet or private networks.
+        # Nor the tailnet or private networks, also after the firewall reloads.
         subnet = machine.succeed("docker network inspect share -f '{{(index .IPAM.Config 0).Subnet}}'").strip()
+        machine.succeed("systemctl reload firewall")
         rules = machine.succeed("iptables -S DOCKER-USER")
         for private in ["100.64.0.0/10", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16"]:
-            assert f"-s {subnet} -d {private} -j DROP" in rules, rules
+            assert rules.count(f"-s {subnet} -d {private} -j DROP") == 1, rules
         # The API is only for the share group; the origin only for the tunnel.
         assert machine.succeed("setpriv --reuid=12345 --regid=12345 --clear-groups curl -s -o /dev/null -w '%{http_code}' --unix-socket /run/share/api.sock http://share/shares || true") == "000"
         assert code(f"http://{container}:8080/") == "000"
