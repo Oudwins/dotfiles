@@ -37,6 +37,8 @@ let
   };
   # With SearXNG on, Firecrawl searches through it instead of scraping DuckDuckGo.
   searxng = config.services.searxng.enable;
+  # The API's fetch engine and the playwright service both read it.
+  proxyEnvironment = lib.optionalAttrs (cfg.proxy != null) { PROXY_SERVER = cfg.proxy; };
 in
 {
   imports = [
@@ -69,6 +71,12 @@ in
       type = lib.types.attrsOf lib.types.str;
       default = { };
       description = "Additional environment variables for Firecrawl.";
+    };
+
+    proxy = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "HTTP proxy, as the containers reach it, that scraped pages are fetched through.";
     };
   };
 
@@ -154,6 +162,7 @@ in
           BROWSER_POOL_SIZE = "4";
         }
         // lib.optionalAttrs searxng { SEARXNG_ENDPOINT = "http://searxng:8080"; }
+        // proxyEnvironment
         // cfg.environment;
         environmentFiles = [ cfg.environmentFile ];
         networks = [ networkName ];
@@ -183,7 +192,8 @@ in
         environment = {
           PORT = "3000";
           MAX_CONCURRENT_PAGES = "6";
-        };
+        }
+        // proxyEnvironment;
         networks = [ networkName ];
         extraOptions = [
           "--cpus=2"

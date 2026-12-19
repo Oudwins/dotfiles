@@ -115,6 +115,7 @@ in
       artifacts = "artifacts";
       firecrawl = "firecrawl";
       wifiControl = "wifi";
+      exitNode = "exitnode";
       gitea = "gitea";
       manager = "manager";
       couchdb = "couchdb";
