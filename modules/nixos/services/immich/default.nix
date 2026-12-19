@@ -1,10 +1,17 @@
-{ config, configLib, lib, pkgs, ... }:
+{
+  config,
+  configLib,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   port = 2283; # default
   user = "immich";
   # TODO Update to immich v2. Means updating the flake. Its in unstable
-in {
+in
+{
 
   imports = [
     # ./backup.nix
@@ -19,9 +26,7 @@ in {
     package = pkgs.unstable.immich;
   };
 
-  users.users.immich.extraGroups =
-    lib.mkIf config.my.hardwareAcceleration.enable
-    config.my.hardwareAcceleration.groups;
+  users.users.immich.extraGroups = lib.mkIf config.my.hardwareAcceleration.enable config.my.hardwareAcceleration.groups;
 
   services.nginx.virtualHosts."${config.my.services.immich.subdomain}.${config.my.server.location}.${config.my.domain}" =
     {
@@ -44,8 +49,7 @@ in {
   my.dashboard.services.immich = {
     label = "Immich";
     description = "Photo and Video Manager";
-    url =
-      "https://${config.my.services.immich.subdomain}.${config.my.server.location}.${config.my.domain}";
+    url = "https://${config.my.services.immich.subdomain}.${config.my.server.location}.${config.my.domain}";
     category = "apps";
     icon = "immich";
   };

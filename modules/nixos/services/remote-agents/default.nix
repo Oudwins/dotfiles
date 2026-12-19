@@ -1,7 +1,12 @@
 # Serves the user's coding agent services (LLM proxy, Executor, T3 Code) at
 # <subdomain>.<location>.<domain> for agents on other machines, and lists them
 # on the dashboard. Needs roles/agents.nix with services.t3code enabled.
-{ config, configLib, lib, ... }:
+{
+  config,
+  configLib,
+  lib,
+  ...
+}:
 
 let
   cfg = config.my.remoteAgents;
@@ -41,7 +46,8 @@ let
       };
     };
   };
-  host = name: "${config.my.services.${name}.subdomain}.${config.my.server.location}.${config.my.domain}";
+  host =
+    name: "${config.my.services.${name}.subdomain}.${config.my.server.location}.${config.my.domain}";
 in
 {
   imports = [ (configLib.relativeToRoot "modules/nixos/services/nginx") ];
@@ -87,7 +93,8 @@ in
             proxy_buffering off;
             proxy_read_timeout 1h;
             client_max_body_size 0;
-          '' + service.extraConfig or "";
+          ''
+          + service.extraConfig or "";
         };
       }
     ) services;

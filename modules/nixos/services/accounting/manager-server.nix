@@ -1,4 +1,10 @@
-{ config, configLib, pkgs, lib, ... }:
+{
+  config,
+  configLib,
+  pkgs,
+  lib,
+  ...
+}:
 
 let
   # Capture host's pkgs for use inside container
@@ -19,7 +25,8 @@ let
   appDir = "${baseDir}/app";
   # Tailscale hostname for the container (used for certs)
   tailscaleHostname = containerName;
-in {
+in
+{
 
   imports = [
     (configLib.relativeToRoot "modules/nixos/services/nginx")
@@ -47,12 +54,12 @@ in {
   systemd.services.manager-server = {
     description = "Manager.io Server";
     wantedBy = [ "multi-user.target" ];
-    after = [ "network.target" "tailscaled.service" ];
+    after = [
+      "network.target"
+      "tailscaled.service"
+    ];
     serviceConfig = {
-      ExecStart =
-        "${hostPkgs.manager-server}/bin/ManagerServer --urls http://*:${
-          toString managerPort
-        } --path ${appDir}";
+      ExecStart = "${hostPkgs.manager-server}/bin/ManagerServer --urls http://*:${toString managerPort} --path ${appDir}";
       Restart = "always";
       RestartSec = 5;
       User = "manager";
@@ -76,8 +83,7 @@ in {
   my.dashboard.services.manager = {
     label = "Manager.io";
     description = "Accounting software";
-    url =
-      "https://${config.my.services.manager.subdomain}.${config.my.server.location}.${config.my.domain}";
+    url = "https://${config.my.services.manager.subdomain}.${config.my.server.location}.${config.my.domain}";
     category = "apps";
     icon = "mdi-calculator";
   };

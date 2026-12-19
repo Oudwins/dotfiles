@@ -1,4 +1,9 @@
-{ config, pkgs, lib, ... }:
+{
+  config,
+  pkgs,
+  lib,
+  ...
+}:
 let
   # ai generated. Review first
   serviceName = "immich";
@@ -7,13 +12,13 @@ let
   mediaLocation = immichCfg.mediaLocation;
   backupDir = "${config.my.services.baseDataDir}/${serviceName}-restic-backups";
   dbDumpFile = "${backupDir}/db.dump";
-  dbConnectionString = if lib.hasPrefix "/" immichCfg.database.host then
-    "postgresql:///${immichCfg.database.name}?host=${immichCfg.database.host}"
-  else
-    "postgresql://${immichCfg.database.user}@${immichCfg.database.host}:${
-      toString immichCfg.database.port
-    }/${immichCfg.database.name}";
-in {
+  dbConnectionString =
+    if lib.hasPrefix "/" immichCfg.database.host then
+      "postgresql:///${immichCfg.database.name}?host=${immichCfg.database.host}"
+    else
+      "postgresql://${immichCfg.database.user}@${immichCfg.database.host}:${toString immichCfg.database.port}/${immichCfg.database.name}";
+in
+{
   systemd.tmpfiles.rules = [ "d ${backupDir} 770 root ${immichCfg.group} -" ];
 
   my.resticBackup.${serviceName} = {
@@ -27,14 +32,16 @@ in {
 
         install -d -m 770 -o root -g ${immichCfg.group} ${backupDir}
         rm -f ${dbDumpFile}
-      '' + lib.optionalString (immichCfg.secretsFile != null) ''
+      ''
+      + lib.optionalString (immichCfg.secretsFile != null) ''
         set -a
         . ${immichCfg.secretsFile}
         set +a
         if [ -n "''${DB_PASSWORD:-}" ]; then
           export PGPASSWORD="$DB_PASSWORD"
         fi
-      '' + ''
+      ''
+      + ''
         ${pkgs.util-linux}/bin/runuser -u ${immichUser} -- \
           ${lib.getExe' config.services.postgresql.package "pg_dump"} \
             --dbname=${lib.escapeShellArg dbConnectionString} \
@@ -42,7 +49,10 @@ in {
             --file=${lib.escapeShellArg dbDumpFile}
       '';
 
-      paths = [ mediaLocation backupDir ];
+      paths = [
+        mediaLocation
+        backupDir
+      ];
 
       exclude = [
         "${mediaLocation}/backups"
@@ -62,14 +72,16 @@ in {
         sudo systemctl stop immich-machine-learning || true
 
         sudo restic-${serviceName} restore --target / latest
-      '' + lib.optionalString (immichCfg.secretsFile != null) ''
+      ''
+      + lib.optionalString (immichCfg.secretsFile != null) ''
         set -a
         . ${immichCfg.secretsFile}
         set +a
         if [ -n "''${DB_PASSWORD:-}" ]; then
           export PGPASSWORD="$DB_PASSWORD"
         fi
-      '' + ''
+      ''
+      + ''
         sudo ${pkgs.util-linux}/bin/runuser -u ${immichUser} -- \
           ${lib.getExe' config.services.postgresql.package "pg_restore"} \
             --clean \

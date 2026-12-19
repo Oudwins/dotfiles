@@ -1,30 +1,34 @@
-{ config, lib, configLib, ... }:
+{
+  config,
+  lib,
+  configLib,
+  ...
+}:
 
 let
   secretNames = lib.attrNames config.sops.secrets;
 
-  getSopsFile = name:
-    config.sops.secrets.${name}.sopsFile or config.sops.defaultSopsFile;
+  getSopsFile = name: config.sops.secrets.${name}.sopsFile or config.sops.defaultSopsFile;
 
   sopsFiles = lib.unique (map getSopsFile secretNames);
 
-  readSopsFile = file:
+  readSopsFile =
+    file:
     let
       source = configLib.secretSource file;
     in
-    if builtins.pathExists source then
-      builtins.readFile source
-    else
-      null;
+    if builtins.pathExists source then builtins.readFile source else null;
 
-  stripYamlQuotes = value:
-    lib.removeSuffix "'" (lib.removePrefix "'"
-      (lib.removeSuffix "\"" (lib.removePrefix "\"" value)));
+  stripYamlQuotes =
+    value:
+    lib.removeSuffix "'" (lib.removePrefix "'" (lib.removeSuffix "\"" (lib.removePrefix "\"" value)));
 
-  yamlPaths = text:
+  yamlPaths =
+    text:
     let
       lines = lib.splitString "\n" text;
-      parseLine = line:
+      parseLine =
+        line:
         let
           match = builtins.match "^([[:space:]]*)([^[:space:]#-][^:]*):.*$" line;
           key = stripYamlQuotes (lib.trim (builtins.elemAt match 1));
@@ -39,7 +43,8 @@ let
             inherit key;
           };
 
-      step = state: line:
+      step =
+        state: line:
         let
           parsed = parseLine line;
         in
@@ -56,31 +61,33 @@ let
             paths = state.paths ++ [ path ];
           };
     in
-    (lib.foldl' step { stack = [ ]; paths = [ ]; } lines).paths;
+    (lib.foldl' step {
+      stack = [ ];
+      paths = [ ];
+    } lines).paths;
 
-  sopsFileData = lib.listToAttrs (map
-    (file: {
+  sopsFileData = lib.listToAttrs (
+    map (file: {
       name = builtins.unsafeDiscardStringContext (toString file);
       value = readSopsFile file;
-    })
-    sopsFiles);
+    }) sopsFiles
+  );
 
-  secretExists = name:
+  secretExists =
+    name:
     let
       file = builtins.unsafeDiscardStringContext (toString (getSopsFile name));
       data = sopsFileData.${file};
     in
     data != null && builtins.elem name (yamlPaths data);
 
-  missingFiles = lib.filter
-    (file: sopsFileData.${builtins.unsafeDiscardStringContext (toString file)} == null)
-    sopsFiles;
+  missingFiles = lib.filter (
+    file: sopsFileData.${builtins.unsafeDiscardStringContext (toString file)} == null
+  ) sopsFiles;
 
   displayPath = file: builtins.unsafeDiscardStringContext (toString file);
 
-  missingSecrets = lib.filter
-    (name: !(secretExists name))
-    secretNames;
+  missingSecrets = lib.filter (name: !(secretExists name)) secretNames;
 in
 {
   config = lib.mkIf (config.my.sops.enable or false) {
@@ -98,7 +105,9 @@ in
         message = ''
           Missing SOPS secrets referenced by config.sops.secrets:
 
-          ${lib.concatMapStringsSep "\n" (name: "- ${name} in ${displayPath (getSopsFile name)}") missingSecrets}
+          ${lib.concatMapStringsSep "\n" (
+            name: "- ${name} in ${displayPath (getSopsFile name)}"
+          ) missingSecrets}
         '';
       }
     ];

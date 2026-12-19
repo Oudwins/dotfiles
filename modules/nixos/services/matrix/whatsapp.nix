@@ -1,4 +1,9 @@
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   host = config.my.matrix.domain;
@@ -34,8 +39,7 @@ in
       "matrix/whatsapp/pickle_key"
       "matrix/whatsapp/double_puppet_as_token"
       "matrix/whatsapp/double_puppet_hs_token"
-    ]
-      (_: { });
+    ] (_: { });
 
     sops.templates."mautrix-whatsapp.env" = {
       restartUnits = [ "mautrix-whatsapp.service" ];
@@ -48,7 +52,10 @@ in
     sops.templates."mautrix-whatsapp-registration.yaml" = {
       group = registrationGroup;
       mode = "0440";
-      restartUnits = [ "tuwunel.service" "mautrix-whatsapp.service" ];
+      restartUnits = [
+        "tuwunel.service"
+        "mautrix-whatsapp.service"
+      ];
       content = builtins.toJSON {
         id = "whatsapp";
         url = "http://127.0.0.1:${toString port}";
@@ -74,7 +81,10 @@ in
     sops.templates."mautrix-whatsapp-double-puppet.yaml" = {
       group = registrationGroup;
       mode = "0440";
-      restartUnits = [ "tuwunel.service" "mautrix-whatsapp.service" ];
+      restartUnits = [
+        "tuwunel.service"
+        "mautrix-whatsapp.service"
+      ];
       content = builtins.toJSON {
         id = "whatsapp-double-puppet";
         url = null;
@@ -127,7 +137,12 @@ in
           hash = "sha256-u+Ck8ckCbFu+Q7pVM7T05InqDq7NknqYOAb0wis93OU=";
         };
         vendorHash = "sha256-Kpireqd1Cll0XZvnouUJV4BJYJRWPlhQRDhLekujg60=";
-        ldflags = [ "-s" "-w" "-X" "main.Tag=${tag}" ];
+        ldflags = [
+          "-s"
+          "-w"
+          "-X"
+          "main.Tag=${tag}"
+        ];
       });
       environmentFile = config.sops.templates."mautrix-whatsapp.env".path;
       serviceDependencies = [ "tuwunel.service" ];

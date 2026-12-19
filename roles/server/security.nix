@@ -3,9 +3,14 @@ let
   cfg = config.my.server.security;
   isManaged = cfg.level != "none";
   sshPort = if cfg.level == "public" then 2525 else 22;
-in {
+in
+{
   options.my.server.security.level = lib.mkOption {
-    type = lib.types.enum [ "none" "intranet" "public" ];
+    type = lib.types.enum [
+      "none"
+      "intranet"
+      "public"
+    ];
     default = "none";
     description = "Server security profile to apply.";
   };
@@ -24,8 +29,9 @@ in {
         openFirewall = lib.mkOverride 900 true;
         ports = lib.mkOverride 900 [ sshPort ];
         settings = {
-          PermitRootLogin = lib.mkOverride 900
-            (if cfg.level == "intranet" then "prohibit-password" else "no");
+          PermitRootLogin = lib.mkOverride 900 (
+            if cfg.level == "intranet" then "prohibit-password" else "no"
+          );
           PasswordAuthentication = lib.mkOverride 900 false;
           # Disables password/otp auth over ssh
           KbdInteractiveAuthentication = lib.mkOverride 900 false;
@@ -41,8 +47,7 @@ in {
       };
 
       networking.firewall.enable = lib.mkOverride 900 true;
-      networking.firewall.allowPing =
-        lib.mkOverride 900 (cfg.level == "intranet");
+      networking.firewall.allowPing = lib.mkOverride 900 (cfg.level == "intranet");
 
       services.fail2ban.enable = lib.mkOverride 900 (cfg.level == "public");
 

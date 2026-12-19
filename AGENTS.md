@@ -79,6 +79,6 @@ justfile
 - Paths to files in this repo inside configs use `$HOME/dotfiles/...` style
   absolute paths rather than relative ones.
 - `just lint` enforces the rules a linter can check, which are not repeated
-  here; `docs/lint.md` lists them with examples. Run it after changing Nix
-  files, agent entries or shell scripts. A file in a check's baseline already
+  here; `docs/lint.md` lists them with examples. Run `just fmt` then
+  `just lint` after changing Nix files, agent entries or shell scripts. A file in a check's baseline already
   fails it: fix the file and remove the entry, never add one.

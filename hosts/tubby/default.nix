@@ -1,4 +1,11 @@
-{ config, pkgs, configLib, lib, inputs, ... }@args:
+{
+  config,
+  pkgs,
+  configLib,
+  lib,
+  inputs,
+  ...
+}@args:
 let
   wifiControlSecret = {
     sopsFile = configLib.secretFile "sops/shared/wifi-control.yaml";
@@ -40,8 +47,7 @@ in
     (configLib.relativeToRoot "modules/nixos/services/ssl/cloudflare")
 
     (configLib.relativeToRoot "modules/nixos/services/nextcloud")
-    (configLib.relativeToRoot
-      "modules/nixos/services/nextcloud/topleveldomain.nix") # ensures that I can access this nextcloud instance from nextcloud.domain.com
+    (configLib.relativeToRoot "modules/nixos/services/nextcloud/topleveldomain.nix") # ensures that I can access this nextcloud instance from nextcloud.domain.com
 
     (configLib.relativeToRoot "modules/nixos/services/transmission")
     (configLib.relativeToRoot "modules/nixos/services/syncthing")
@@ -130,8 +136,11 @@ in
   };
 
   # boot kernel params to turn off screen. Doesn't work
-  boot.kernelParams =
-    [ "video=card0:D" "video=card0-Unknown-1:D" "consoleblank=10" ];
+  boot.kernelParams = [
+    "video=card0:D"
+    "video=card0-Unknown-1:D"
+    "consoleblank=10"
+  ];
 
   # Run startup, turn off screen. This can fail with "(code=exited, status=203/EXEC)"
   # doesn't work

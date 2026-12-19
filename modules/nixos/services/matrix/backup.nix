@@ -1,4 +1,9 @@
-{ config, configLib, pkgs, ... }:
+{
+  config,
+  configLib,
+  pkgs,
+  ...
+}:
 
 let
   backupDir = "/var/lib/matrix-backup";
