@@ -39,22 +39,6 @@
       postInstall = "";
     });
 
-    # Unfree, so CI builds it and fetches this patch. gitweb.gentoo.org was
-    # down (503) on 2026-12-19; GitHub's gentoo mirror serves the same commit.
-    # Drop once nixpkgs fetches it from somewhere else.
-    cnijfilter2 = prev.cnijfilter2.overrideAttrs (old: {
-      patches = map (
-        patch:
-        if final.lib.hasInfix "fno-common" (toString patch) then
-          final.fetchpatch2 {
-            url = "https://raw.githubusercontent.com/gentoo/gentoo/24688d64544b43f2c14be54531ad8764419dde09/net-print/cnijfilter2/files/cnijfilter2-5.80-fno-common.patch";
-            hash = "sha256-ygAfS68100ducWsxeA2Q2eoE8cBFMVO7KiXn/RGIHFw=";
-          }
-        else
-          patch
-      ) old.patches;
-    });
-
     # Per-client user allowlist (modules/nixos/services/sso).
     tsidp = prev.tsidp.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [ ../pkgs/tsidp/allowed-emails.patch ];
