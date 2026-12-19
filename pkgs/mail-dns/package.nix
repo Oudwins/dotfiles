@@ -1,37 +1,22 @@
 {
   lib,
-  python3Packages,
+  buildGoModule,
+  makeWrapper,
   sops,
-  openssl,
 }:
 
-python3Packages.buildPythonApplication {
+buildGoModule {
   pname = "mail-dns";
   version = "0.1.0";
-  pyproject = true;
+  src = lib.cleanSource ./.;
+  vendorHash = null;
+  env.CGO_ENABLED = 0;
 
-  src = lib.fileset.toSource {
-    root = ./.;
-    fileset = lib.fileset.unions [
-      ./pyproject.toml
-      ./mail_dns.py
-      ./tests
-    ];
-  };
-
-  build-system = [ python3Packages.setuptools ];
-
-  # Derives DKIM public keys from the private keys in sops.
-  makeWrapperArgs = [
-    "--prefix PATH : ${
-      lib.makeBinPath [
-        sops
-        openssl
-      ]
-    }"
-  ];
-
-  nativeCheckInputs = [ python3Packages.pytestCheckHook ];
+  # Reads the DKIM private keys from sops.
+  nativeBuildInputs = [ makeWrapper ];
+  postFixup = ''
+    wrapProgram $out/bin/mail-dns --prefix PATH : ${lib.makeBinPath [ sops ]}
+  '';
 
   meta = {
     description = "Publishes and checks the mail DNS records a mail host describes";
