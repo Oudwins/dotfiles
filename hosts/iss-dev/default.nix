@@ -13,7 +13,6 @@
 
 let
   d = config.my.domains;
-  getEmailDomain = email: builtins.elemAt (lib.splitString "@" email) 1;
   mkPasswordSecretName = email: "mail/passwords/${email}";
   mkNoReplyEmail = domain: "no-reply@${domain}";
   mkNoReplyMailConfig = (
@@ -36,7 +35,7 @@ in
 {
   imports = [
     (configLib.relativeToRoot "modules/nixos/core/server-base")
-    inputs.simple-nixos-mailserver.nixosModules.default
+    (configLib.relativeToRoot "modules/nixos/services/mail")
     # Secrets
     (configLib.relativeToRoot "modules/nixos/core/sops")
     # TYPE OF MACHINE
@@ -157,10 +156,6 @@ in
     };
   };
 
-  security.acme.certs."mail.${d.main}" = {
-    domain = "mail.${d.main}";
-  };
-
   security.acme.acceptTerms = lib.mkDefault true;
   security.acme.defaults.email = lib.mkDefault config.my.email;
   security.acme.defaults.dnsProvider = lib.mkDefault "cloudflare";
@@ -176,28 +171,9 @@ in
     993
   ];
 
-  # nixos-mailserver requires a local DNSSEC-validating resolver
-  services.unbound.enable = true;
-
   mailserver = {
-    enable = true;
     stateVersion = 5;
-    enableNixpkgsReleaseCheck = false;
     fqdn = "mail.${d.main}";
-    domains = lib.unique (map getEmailDomain (lib.attrNames config.mailserver.accounts));
-    mailboxes.Junk = {
-      auto = "subscribe";
-      special_use = "\\Junk";
-    };
-    x509.useACMEHost = "mail.${d.main}";
-
-    # full text search & don't store indexes with emails
-    indexDir = "/var/lib/dovecot/indices";
-    fullTextSearch = {
-      enable = true;
-      # index new email as they arrive
-      autoIndex = true;
-    };
 
     accounts =
       let

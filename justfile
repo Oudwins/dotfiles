@@ -43,6 +43,13 @@ help:
       Editing commands use ~/nix-secrets unless SECRETS is set.
       After editing: just secrets-push ["<message>"]
 
+    Mail DNS (docs/mail.md)
+      just dns                 show what `just dns push` would change in the mail
+                               records of iss's domains (Cloudflare)
+      just dns push            publish them
+      just dns check           check public DNS: those records, and every domain's
+                               SPF and DMARC, including hand-edited ones
+
     Inputs
       just update              update every flake input
       just update <input>...   update only those inputs (e.g. nixpkgs secrets)
@@ -155,6 +162,21 @@ secrets-push message="":
     git pull --rebase
     git push
     nix flake update --flake "{{repo}}" secrets
+
+# Mail DNS records of iss's domains, the public mail host: preview, push or check (see docs/mail.md)
+dns action="preview":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # The spec names private domains, so it only ever lives in a temporary file.
+    spec=$(mktemp)
+    trap 'rm -f "$spec"' EXIT
+    nix eval --json "{{repo}}#nixosConfigurations.iss.config.services.mailHosting.dns.spec" {{override}} > "$spec"
+    if [[ {{action}} != check && -z ${CLOUDFLARE_API_TOKEN:-} ]]; then
+      CLOUDFLARE_API_TOKEN=$(nix develop "{{secrets_dir}}" -c sops --decrypt \
+        --extract '["mail-dns"]["cloudflare-token"]' "{{secrets_dir}}/sops/users/tmx.yaml")
+      export CLOUDFLARE_API_TOKEN
+    fi
+    nix run "{{repo}}#mail-dns" -- "{{action}}" "$spec"
 
 # Update flake inputs (all, or the ones given)
 update *inputs:
