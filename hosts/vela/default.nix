@@ -68,6 +68,20 @@
   sops.secrets."executor/token".owner = "executor";
   sops.secrets."himalaya/password".owner = "executor";
   sops.secrets."bitwarden/env_file".owner = "executor";
+  sops.secrets."elevenlabs/api_key".owner = "executor";
+  home-manager.users.executor.services.executor.openapiSpecs.elevenlabs = {
+    name = "ElevenLabs API";
+    spec = "https://api.elevenlabs.io/openapi.json";
+    # The spec has no `servers` entry.
+    baseUrl = "https://api.elevenlabs.io";
+    tokenHeader = "xi-api-key";
+    tokenPrefix = "";
+    tokenFile = config.sops.secrets."elevenlabs/api_key".path;
+    healthCheck = {
+      operation = "user.getUserInfo";
+      identityField = "email";
+    };
+  };
   # Hermes reaches Executor's /mcp with the same token.
   sops.templates."hermes-executor.env".content = "EXECUTOR_MCP_TOKEN=${
     config.sops.placeholder."executor/token"
