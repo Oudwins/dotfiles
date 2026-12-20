@@ -87,7 +87,7 @@ if [[ $# -eq 1 ]]; then
 else
     # Ctrl-X then s wakes the highlighted snoozed thread and keeps the query and focus.
     wake="[[ {5} == 1 ]] && droner wake {4} > /dev/null && echo 'track-current+reload:$(printf '%q' "$0") --list'"
-    selection=$(collect_candidates | fzf --delimiter=$'\t' --with-nth=3 --id-nth=4 --tiebreak=length,index \
+    selection=$(collect_candidates | fzf --ansi --delimiter=$'\t' --with-nth=3 --id-nth=4 --tiebreak=length,index \
         --bind 'start:unbind(s)' --bind 'ctrl-x:rebind(s)' \
         --bind 'change:unbind(s)' --bind 'focus:unbind(s)' \
         --bind "s:unbind(s)+transform:$wake")
