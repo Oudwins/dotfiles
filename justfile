@@ -163,14 +163,14 @@ secrets-push message="":
     git push
     nix flake update --flake "{{repo}}" secrets
 
-# Mail DNS records of a host's domains: preview, push or check (see docs/mail.md)
-dns action="preview" host="iss":
+# Mail DNS records of iss's domains, the public mail host: preview, push or check (see docs/mail.md)
+dns action="preview":
     #!/usr/bin/env bash
     set -euo pipefail
     # The spec names private domains, so it only ever lives in a temporary file.
     spec=$(mktemp)
     trap 'rm -f "$spec"' EXIT
-    nix eval --json "{{repo}}#nixosConfigurations.{{host}}.config.services.mailHosting.dns.spec" {{override}} > "$spec"
+    nix eval --json "{{repo}}#nixosConfigurations.iss.config.services.mailHosting.dns.spec" {{override}} > "$spec"
     if [[ {{action}} != check && -z ${CLOUDFLARE_API_TOKEN:-} ]]; then
       CLOUDFLARE_API_TOKEN=$(nix develop "{{secrets_dir}}" -c sops --decrypt \
         --extract '["mail-dns"]["cloudflare-token"]' "{{secrets_dir}}/sops/users/tmx.yaml")
