@@ -134,6 +134,14 @@ in
       };
     };
 
+    my.dashboard.services.artifacts = {
+      label = "Artifacts";
+      description = "Gallery of every published artifact";
+      inherit (cfg) url;
+      category = "agents";
+      icon = "mdi-folder-multiple-outline";
+    };
+
     # Puts the viewer's Tailscale login on /_api/ requests.
     services.nginx.tailscaleAuth.enable = true;
 
