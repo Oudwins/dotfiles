@@ -2,7 +2,7 @@
 This repo contains dotfiles for user and the Nix configuration of every machine
 they run (workstations `nixos` and `macos`, and the servers). It is public;
 secrets live in the private `Oudwins/nix-secrets` flake (checked out at
-`~/nix-secrets`).
+`~/nix-secrets`) UNDER NO CIRCUSTANCES ARE YOU TO EVER READ A DECRYPTED SECRET FROM THESE FILES, IF YOU EVER DO SO BY ACCIDENT YOU MUST NOTIFY ME IMMEDIATELY SO I CAN ROTATE THE SECRET.
 
 Breakdown of key directories:
 ```bash

@@ -10,12 +10,13 @@
     "allow": [],
     "deny": []
   },
-  "skipDangerousModePermissionPrompt": true,
   "model": "claude-opus-5-5",
   "modelSettings": {
     "claude-opus-5-5": {
       "effortLevel": "high"
     }
   },
-  "autoMemoryEnabled": false
+  "autoMemoryEnabled": false,
+  "skipDangerousModePermissionPrompt": true,
+  "theme": "dark"
 }

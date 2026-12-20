@@ -112,7 +112,7 @@
     "when": "terminalFocus"
   },
   {
-    "key": "mod+n",
+    "key": "mod+alt+shift+f12",
     "command": "terminal.new",
     "when": "terminalFocus"
   },

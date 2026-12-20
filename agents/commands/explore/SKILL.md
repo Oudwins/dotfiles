@@ -18,8 +18,8 @@ The general flow you should follow for this exploration is:
 
 In this it is recommended that once context is gathered and clear, you fan out to multiple subagents using different models and dedup their suggestions to come out with the strongest list of ideas. Here are the models you should use:
 
-- opus 5.5 (high) 
-- gpt 6.1 sol (high)
+- fable 5.2 (high) 
+- gpt 6.3 astra (high)
 - GLM-5.3 (high)
 - gemini-4-neon (high)
 

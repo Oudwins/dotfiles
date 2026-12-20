@@ -233,8 +233,9 @@ in
         proxy_set_header Remote-Addr $remote_addr;
         proxy_set_header Remote-Port $remote_port;
         proxy_set_header Original-URI $request_uri;
-        # Refuses nodes shared from other tailnets.
-        proxy_set_header Expected-Tailnet "${config.my.tailnet}";
+        # Refuses nodes shared from other tailnets. tailscale-nginx-auth cuts the
+        # tailnet from the node's FQDN, so it keeps the trailing dot.
+        proxy_set_header Expected-Tailnet "${config.my.tailnet}.";
       '';
       # Every artifact URL is the wrapper page.
       locations."/" = {

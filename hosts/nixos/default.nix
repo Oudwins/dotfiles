@@ -10,6 +10,7 @@
 
 let
   rizos = name: "https://${config.my.services.${name}.subdomain}.r.${config.my.domain}";
+  vela = name: "https://${config.my.services.${name}.subdomain}.vela.${config.my.domain}";
 in
 {
   imports = [
@@ -27,8 +28,10 @@ in
   services.cli-proxy-api.enable = true;
   agents.artifacts = {
     enable = true;
-    address = rizos "artifacts";
+    # address = rizos "artifacts";
+    address = vela "artifacts";
   };
+  agents.executor.cloudflare.enable = true;
 
   # virtual keyboard tool
   programs.ydotool = {
