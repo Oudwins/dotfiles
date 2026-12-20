@@ -14,7 +14,9 @@ buildGoModule {
       ./main.go
       ./claude.go
       ./server.go
+      ./share.go
       ./main_test.go
+      ./share_test.go
       ./web
     ];
   };
