@@ -47,10 +47,18 @@ in
       text = ''
         set -euo pipefail
 
+        # Restore into an empty dir first so nothing stale in ${backupDir}
+        # leaks into the live data, and the services stay up if this fails.
+        tmp=$(sudo mktemp -d)
+        trap 'sudo rm -rf "$tmp"' EXIT
+        sudo restic-${serviceName} restore --target "$tmp" latest
+
         sudo systemctl stop ${units} freshrss-updater.service ${fullTextRssUnit}
-        sudo restic-${serviceName} restore --target / latest
         # --chown: the freshrss uid can differ on a rebuilt host
-        sudo rsync ${rsyncFlags} --chown=${user}:${group} ${backupDir}/ ${dataDir}/
+        sudo rsync ${rsyncFlags} --chown=${user}:${group} "$tmp${backupDir}/" ${dataDir}/
+        sudo rsync -a --delete "$tmp${fullTextRssDir}/" ${fullTextRssDir}/
+        # cache/ isn't backed up and FreshRSS won't recreate the directory itself
+        sudo install -d -o ${user} -g ${group} ${dataDir}/cache
         sudo systemctl start ${units} ${fullTextRssUnit}
       '';
     })
