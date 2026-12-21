@@ -14,12 +14,11 @@ in
 {
   imports = [
     (configLib.relativeToRoot "modules/nixos/services/containers")
+    ./backup.nix
   ];
 
   # Add extensions to freshRSS
   # https://discourse.nixos.org/t/how-can-i-add-extensions-to-freshrss-on-nixos/28971
-  # TODO -> backups
-  # https://freshrss.github.io/FreshRSS/en/admins/05_Backup.html
   # import & export feeds
   # https://freshrss.github.io/FreshRSS/en/users/04_Subscriptions.html#import-and-export
   # https://github.com/FreshRSS/FreshRSS/blob/edge/cli/README.md
@@ -47,7 +46,6 @@ in
   # Full text RSS
   # https://github.com/fkie/fivefilters-full-text-rss-docker/tree/master
   # https://github.com/heussd/fivefilters-full-text-rss-docker
-  # TODO -> backups of these feeds also!
 
   systemd.tmpfiles.rules =
     let
