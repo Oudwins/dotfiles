@@ -26,6 +26,7 @@ let
     runtimeInputs = [ pkgs.sqlite ];
     text = ''
       rm -rf ${sqliteDir}
+      mkdir ${sqliteDir}
       : > ${sqliteExcludes}
       cd ${hermesHome}
       find . \( -path ./backups -o -path ./bot-desktop -o -path ./cache -o -path ./state-snapshots \) -prune -o \
@@ -111,6 +112,9 @@ in
         # Copies from a later backup must not be applied over this snapshot.
         rm -rf ${sqliteDir}
         restic-hermes-agent restore latest --target /
+        # Restic restores the numeric owner, and a rebuilt host can give the
+        # hermes user another UID.
+        chown -R ${cfg.user}:${cfg.group} ${cfg.stateDir} ${backupDir}
 
         # Put the database copies in place of the live files, as the hermes
         # user, since the agent can write to the tree they go into.
