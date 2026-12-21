@@ -49,7 +49,7 @@ in
           ${psql} "CREATE DATABASE honcho_restore"
           ${dockerBin} exec -i honcho-postgres pg_restore --username=postgres \
             --dbname=honcho_restore --single-transaction < ${dumpFile}
-          ${psql} "DROP DATABASE postgres WITH (FORCE)"
+          ${psql} "DROP DATABASE IF EXISTS postgres WITH (FORCE)"
           ${psql} "ALTER DATABASE honcho_restore RENAME TO postgres"
         '';
       })
