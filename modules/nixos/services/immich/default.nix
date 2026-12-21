@@ -14,7 +14,7 @@ in
 {
 
   imports = [
-    # ./backup.nix
+    ./backup.nix
     (configLib.relativeToRoot "modules/nixos/services/nginx")
   ];
 
