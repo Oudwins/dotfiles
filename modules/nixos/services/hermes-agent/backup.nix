@@ -28,7 +28,7 @@ let
       rm -rf ${sqliteDir}
       : > ${sqliteExcludes}
       cd ${hermesHome}
-      find . \( -path ./bot-desktop -o -path ./cache \) -prune -o \
+      find . \( -path ./backups -o -path ./bot-desktop -o -path ./cache -o -path ./state-snapshots \) -prune -o \
         -type f \( -name '*.db' -o -name '*.sqlite3' \) -print0 |
         while IFS= read -r -d "" db; do
           db=''${db#./}
@@ -61,6 +61,10 @@ in
       exclude = [
         # Written from sops at activation.
         "${hermesHome}/.env"
+        # Hermes's own backups and /snapshot copies, which hold copies of .env
+        # and of the databases.
+        "${hermesHome}/backups"
+        "${hermesHome}/state-snapshots"
         # The live Chromium profile and X session of Hermes's desktop. Hermes's
         # own backup leaves browser profiles out too: they are regenerable,
         # and Chromium holds their databases locked while it runs.
@@ -97,20 +101,29 @@ in
   environment.systemPackages = [
     (pkgs.writeShellApplication {
       name = "hermes-agent-restore";
-      runtimeInputs = [ pkgs.findutils ];
+      runtimeInputs = [
+        pkgs.findutils
+        pkgs.util-linux
+      ];
       text = ''
         systemctl stop hermes-agent.service
+        trap 'systemctl start hermes-agent.service' EXIT
+        # Copies from a later backup must not be applied over this snapshot.
+        rm -rf ${sqliteDir}
         restic-hermes-agent restore latest --target /
 
-        # Put the database copies in place of the live files.
+        # Put the database copies in place of the live files, as the hermes
+        # user, since the agent can write to the tree they go into.
         cd ${sqliteDir}
         find . -type f -print0 | while IFS= read -r -d "" db; do
           db=''${db#./}
-          rm -f "${hermesHome}/$db-wal" "${hermesHome}/$db-shm" "${hermesHome}/$db-journal"
-          install -D -m 660 -o ${cfg.user} -g ${cfg.group} "$db" "${hermesHome}/$db"
+          runuser -u ${cfg.user} -- rm -f "${hermesHome}/$db-wal" "${hermesHome}/$db-shm" "${hermesHome}/$db-journal"
+          runuser -u ${cfg.user} -- install -D -m 660 "$db" "${hermesHome}/$db"
         done
 
-        systemctl start hermes-agent.service
+        # The restored config.yaml and plugin links are from an older system;
+        # activation merges in the current settings and relinks the plugins.
+        /run/current-system/activate
       '';
     })
   ];

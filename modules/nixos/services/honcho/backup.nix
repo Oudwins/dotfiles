@@ -13,7 +13,7 @@ let
   docker = config.virtualisation.oci-containers.backend;
   dockerBin = "${pkgs.${docker}}/bin/${docker}";
   # Postgres trusts connections over its socket inside the container.
-  psqlArgs = "--username=postgres --dbname=postgres";
+  psql = "${dockerBin} exec honcho-postgres psql --username=postgres --dbname=template1 -v ON_ERROR_STOP=1 -c";
 in
 {
   imports = [ (configLib.relativeToRoot "modules/nixos/core/restic-backup.nix") ];
@@ -28,7 +28,7 @@ in
           #!${pkgs.bash}/bin/bash
           set -euo pipefail
           umask 077
-          ${dockerBin} exec honcho-postgres pg_dump ${psqlArgs} --format=custom > ${dumpFile}.tmp
+          ${dockerBin} exec honcho-postgres pg_dump --username=postgres --dbname=postgres --format=custom > ${dumpFile}.tmp
           mv ${dumpFile}.tmp ${dumpFile}
         '';
         paths = [ dumpFile ];
@@ -41,10 +41,16 @@ in
         name = "honcho-restore";
         text = ''
           systemctl stop ${docker}-honcho-deriver.service ${docker}-honcho-api.service
+          trap 'systemctl start ${docker}-honcho-api.service ${docker}-honcho-deriver.service' EXIT
           restic-honcho restore latest --target /
-          ${dockerBin} exec -i honcho-postgres pg_restore ${psqlArgs} \
-            --clean --if-exists --single-transaction < ${dumpFile}
-          systemctl start ${docker}-honcho-api.service ${docker}-honcho-deriver.service
+          # Restore into an empty database and swap it in only once that
+          # works, so no object from a newer schema survives.
+          ${psql} "DROP DATABASE IF EXISTS honcho_restore"
+          ${psql} "CREATE DATABASE honcho_restore"
+          ${dockerBin} exec -i honcho-postgres pg_restore --username=postgres \
+            --dbname=honcho_restore --single-transaction < ${dumpFile}
+          ${psql} "DROP DATABASE postgres WITH (FORCE)"
+          ${psql} "ALTER DATABASE honcho_restore RENAME TO postgres"
         '';
       })
     ];
