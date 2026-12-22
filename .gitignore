@@ -51,6 +51,11 @@ home-files/tmx/.t3/userdata/*
 !home-files/tmx/.t3/userdata/client-settings.json
 !home-files/tmx/.t3/userdata/keybindings.json
 !home-files/tmx/.t3/userdata/settings.json
+# Cursor runtime data (chats, transcripts, plugin cache, MCP auth, telemetry,
+# cli-config.json which embeds account info); only the listed files are config
+home-files/tmx/.cursor/*
+!home-files/tmx/.cursor/mcp.json
+!home-files/tmx/.cursor/grok-switch-opt-out.json
 home-files/tmx/.cli-proxy-api/*
 !home-files/tmx/.cli-proxy-api/personal.yaml
 !home-files/tmx/.cli-proxy-api/work.yaml

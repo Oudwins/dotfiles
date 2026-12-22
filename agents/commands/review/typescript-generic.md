@@ -1,8 +1,3 @@
----
-name: typescript-best-practices
-description: Typescript best practices
----
-
 ## Errors
 
 - **No more than 2 positional arguments.** Pass the rest as an object argument.

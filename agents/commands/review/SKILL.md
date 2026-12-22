@@ -1,6 +1,6 @@
 ---
 name: review
-description: Review code using the bundled React, TypeScript, and Inngest review guidance.
+description: Review code against the bundled review guides.
 disable-model-invocation: true
 ---
 
@@ -8,8 +8,6 @@ disable-model-invocation: true
 
 Review the changes or files identified by the user. If no scope is supplied,
 review the current working tree diff.
-
-
 
 Read the relevant companion guidance relative to this skill directory:
 
@@ -20,7 +18,7 @@ Read the relevant companion guidance relative to this skill directory:
 - [Resilience](resilience.md) for code that calls remote services, retries or falls back.
 - [Security](security.md) for code that handles auth, input, secrets or sensitive data, or changes dependencies or infrastructure.
 - [API](api.md) for HTTP endpoints and other API contracts.
-- [Frontend](frontend.md) for frontend code.
+- [Frontend](frontend.md) and [Web Interface Guidelines](../web-interface-guidelines/SKILL.md) for frontend code.
 - [UX](ux.md) for user-facing UI.
 - [TypeScript](typescript-generic.md) for TypeScript code.
 - [React](react.md) for React components and hooks.
@@ -37,4 +35,3 @@ Guides group their rules under Errors and Flags:
 
 Report findings and flags with file paths and line numbers. Explain the
 problem and its effect; state when no actionable findings were found.
-
