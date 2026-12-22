@@ -4,6 +4,7 @@
   "defaultModel": "claude-opus-5-5",
   "defaultThinkingLevel": "xhigh",
   "transport": "websocket-cached",
+  "defaultProjectTrust": "always",
   "packages": [
     "npm:pi-mono-multi-edit",
     "npm:@router-for-me/pi-cliproxyapi-provider@1.4.21"
