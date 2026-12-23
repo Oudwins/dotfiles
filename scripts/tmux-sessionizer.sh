@@ -52,7 +52,9 @@ collect_candidates() {
     while IFS=$'\t' read -r name droner_id; do
         [[ -z ${droner_sessions[$name]:-} ]] || continue
         label=$name
-        if [[ -n $droner_id && $droner_available -eq 0 ]]; then
+        if [[ -n $droner_id ]]; then
+            # Droner leaves out threads it does not want listed, such as children.
+            [[ $droner_available -eq 0 ]] || continue
             label="$name · Droner unavailable"
         fi
         printf 'session\t%s\t%s\n' "$name" "$label"
