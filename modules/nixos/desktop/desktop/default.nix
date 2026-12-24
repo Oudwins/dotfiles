@@ -20,8 +20,12 @@
     };
   };
 
+  # Palm brushes while typing otherwise register as taps.
+  services.libinput.touchpad.disableWhileTyping = true;
+  # Drag lock keeps the button held after a tap-drag until the next tap.
+  services.libinput.touchpad.tappingDragLock = false;
   services.libinput.touchpad.additionalOptions = ''
-    Option "ScrollPixelDistance" "8"
+    Option "ScrollPixelDistance" "10"
   '';
 
   services.picom.enable = true;

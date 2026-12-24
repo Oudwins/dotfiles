@@ -45,6 +45,9 @@ in
   boot.kernelParams = [
     "console=ttyS0,115200"
     "console=tty1"
+    # Run the Synaptics touchpad (LEN2073) over RMI4/SMBus instead of the PS/2
+    # fallback, which misreads taps and drops out; the kernel suggests it at boot.
+    "psmouse.synaptics_intertouch=1"
   ];
 
   networking.hostName = "nixos"; # Define your hostname.
