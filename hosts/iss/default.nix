@@ -45,7 +45,8 @@ in
     (configLib.relativeToRoot "roles/server")
     ./hardware-configuration.nix
     (configLib.relativeToRoot "roles/hetzner")
-    # (configLib.relativeToRoot "modules/nixos/core/tailscale.nix")
+    # Client only: reaches vela's backup storage over the tailnet.
+    (configLib.relativeToRoot "modules/nixos/core/tailscale.nix")
 
     # USERS
     (configLib.relativeToRoot "users/tmx/server.nix")
@@ -62,6 +63,7 @@ in
   # SERVER OPTIONS
   my.server.location = "iss";
   my.server.security.level = "public";
+  my.tailscale.exitNode.enable = false;
   networking.hostName = "iss-prod"; # Define your hostname.
   time.timeZone = "Europe/Madrid";
 

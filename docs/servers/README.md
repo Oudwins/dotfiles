@@ -191,7 +191,7 @@ sudo -E NIX_SSHOPTS="-i /home/tmx/.ssh/id_ed25519" \
 
 ## Dependencies / Architecture
 
-- restic does backups to backblaze
+- restic backs up to RustFS on vela, and critical jobs also to Backblaze B2
 
 ## Secrets
 
@@ -211,6 +211,31 @@ We also copy the ssh public master key to the remote host and allow connections 
 This is kinda unsafe. Should probably fix at some point for better security
 
 ## Backups
+
+Every `my.resticBackup` job backs up to each RustFS server in the machine's
+`my.restic.rustfsTargets` (default `[ "vela" ]`), into
+`restic-<hostname>/<job>` at `backups.<target>.<domain>`, reached over the
+tailnet. A job with `critical = true` also backs up to Backblaze B2, at
+`bucket/<hostname>.<job>`. B2 has about 10 GB, so only tubby's Vaultwarden is
+critical:
+
+```nix
+my.restic.rustfsTargets = [ "vela" "offsite" ]; # per machine
+my.resticBackup.vaultwarden.critical = true;    # per job
+```
+
+`restic-backups-<job>` runs on the job's timer. It prepares the data once, starts
+one `restic-backups-<job>-<destination>` unit per destination, and fails if any
+of them fails, after the others finish. Each destination prunes on its own.
+`restic-<job>-<destination>` opens a single repository. `restic-<job>` opens the
+first RustFS target, which the older restore helpers use.
+
+A storage host grants each source machine a private bucket and a key that only
+reaches it (`hosts/vela/backups.nix`). The key is in nix-secrets
+`sops/shared/restic-<hostname>.yaml`, readable by the source and the storage
+host. To add a storage location, import the same grants there, then add it to the
+machines' `rustfsTargets`. Removing a target stops new backups without deleting
+any snapshots.
 
 On a server with enabled Restic jobs, run `sudo backups`. Type to filter, use
 the arrows to select a job, and press Enter to see its snapshots, newest first.
@@ -234,9 +259,8 @@ sudo backups run vaultwarden
 
 The target must not exist. Use a unique snapshot ID or prefix. Omit the ID to
 pick interactively. Use `--from` to disambiguate copies or skip an unavailable
-repository. Jobs use the current Backblaze repository
-`bucket/{hostname}.{service_name}` by default. A job's `restoreSources` maps
-location names to existing NixOS Restic job names. It only controls recovery.
+repository. Locations are the job's destinations: its RustFS targets, plus
+`b2` when it is critical.
 
 ### Vaultwarden database recovery
 

@@ -17,49 +17,49 @@ let
 in
 {
   options.my = {
+    # RustFS servers every job on this machine backs up to, by the storage host's
+    # my.server.location (served at backups.<location>.<domain>). The first is
+    # the default restore source. The storage host grants each source its bucket.
+    restic.rustfsTargets = mkOption {
+      type = types.nonEmptyListOf types.str;
+      default = [ "vela" ];
+    };
     resticBackup = mkOption {
       type = types.attrsOf (
-        types.submodule (
-          { name, ... }: {
-            options = {
-              enable = lib.mkEnableOption "";
-              user = mkOption {
-                type = types.str;
-                default = "root";
-              };
-              healthchecks.enable = lib.mkEnableOption "";
-              # systemd LoadCredential entries ("id:/path") made available to the job via
-              # $CREDENTIALS_DIRECTORY, so it can read secrets without running as root
-              loadCredentials = mkOption {
-                type = types.listOf types.str;
-                default = [ ];
-              };
-              # Runs after the job succeeds or fails, as its own unit with the same user and
-              # credentials. Use instead of backupCleanupCommand (ExecStopPost), which runs
-              # after systemd has already removed the credentials.
-              cleanupCommand = mkOption {
-                type = types.nullOr types.lines;
-                default = null;
-              };
-              restoreSources = mkOption {
-                type = types.attrsOf types.str;
-                default = {
-                  b2 = name;
-                };
-                description = "Named recovery locations mapped to services.restic.backups entries.";
-              };
-              restoreApplication = mkOption {
-                type = types.nullOr types.package;
-                default = null;
-                description = "Optional application restore program taking a verified staging directory.";
-              };
-              extraConfig = mkOption {
-                type = types.attrsOf types.anything;
-                default = { };
-              };
+        types.submodule {
+          options = {
+            enable = lib.mkEnableOption "";
+            # Also back up to Backblaze B2, which has little free space.
+            critical = lib.mkEnableOption "";
+            user = mkOption {
+              type = types.str;
+              default = "root";
             };
-          }
-        )
+            healthchecks.enable = lib.mkEnableOption "";
+            # systemd LoadCredential entries ("id:/path") made available to the job via
+            # $CREDENTIALS_DIRECTORY, so it can read secrets without running as root
+            loadCredentials = mkOption {
+              type = types.listOf types.str;
+              default = [ ];
+            };
+            # Runs after the job succeeds or fails, as its own unit with the same user and
+            # credentials. Use instead of backupCleanupCommand (ExecStopPost), which runs
+            # after systemd has already removed the credentials.
+            cleanupCommand = mkOption {
+              type = types.nullOr types.lines;
+              default = null;
+            };
+            restoreApplication = mkOption {
+              type = types.nullOr types.package;
+              default = null;
+              description = "Optional application restore program taking a verified staging directory.";
+            };
+            extraConfig = mkOption {
+              type = types.attrsOf types.anything;
+              default = { };
+            };
+          };
+        }
       );
       default = { };
     };
