@@ -4,13 +4,6 @@
   lib,
   ...
 }:
-# ! Trigger these backups mannually for testing
-# mybackup = service name generally
-# sudo systemctl start restic-backups-mybackup.service
-# sudo systemctl status restic-backups-mybackup.service
-# sudo journalctl -u restic-backups-mybackup.service
-# ! Trigger Restore (generally)
-# sudo ${serviceName}-restore
 let
   cfg = lib.filterAttrs (_: value: value.enable) config.my.resticBackup;
 
@@ -18,40 +11,21 @@ let
   repositoryTemplateName = name: "restic-repository-${name}";
 in
 {
-  options.my.resticBackup = lib.mkOption {
-    type = lib.types.attrsOf (
-      lib.types.submodule {
-        options = {
-          enable = lib.mkEnableOption "";
-          user = lib.mkOption {
-            type = lib.types.str;
-            default = config.users.users.root.name;
-          };
-          healthchecks.enable = lib.mkEnableOption "";
-          # systemd LoadCredential entries ("id:/path") made available to the job via
-          # $CREDENTIALS_DIRECTORY, so it can read secrets without running as root
-          loadCredentials = lib.mkOption {
-            type = lib.types.listOf lib.types.str;
-            default = [ ];
-          };
-          # Runs after the job succeeds or fails, as its own unit with the same user and
-          # credentials. Use instead of backupCleanupCommand (ExecStopPost), which runs
-          # after systemd has already removed the credentials.
-          cleanupCommand = lib.mkOption {
-            type = lib.types.nullOr lib.types.lines;
-            default = null;
-          };
-          extraConfig = lib.mkOption {
-            type = lib.types.attrsOf lib.types.anything;
-            default = { };
-          };
-        };
-      }
-    );
-    default = { };
-  };
-
   config = lib.mkIf (cfg != { }) {
+    environment.systemPackages = [
+      (pkgs.callPackage ../../../pkgs/backups {
+        jobs = lib.mapAttrs (name: job: {
+          sources = lib.mapAttrs (
+            location: repo:
+            assert lib.assertMsg (config.services.restic.backups.${repo}.createWrapper or false
+            ) "Missing Restic wrapper for ${name} at ${location}";
+            "restic-${repo}"
+          ) job.restoreSources;
+          apply = if job.restoreApplication == null then null else lib.getExe job.restoreApplication;
+        }) cfg;
+      })
+    ];
+
     systemd.tmpfiles.rules =
       (
         lib.optionals (!config.my.sops.enable) [
@@ -126,6 +100,12 @@ in
         name: value:
         # mkIf rather than filterAttrs: the attr names must not depend on option values
         lib.nameValuePair "restic-backups-${name}" {
+          # Check before preparation, including for manual systemctl starts.
+          serviceConfig.ExecStartPre = lib.mkIf (value.restoreApplication != null) (
+            lib.mkBefore [
+              "+${pkgs.util-linux}/bin/flock -n /run/restic-restore-${name}.lock ${pkgs.coreutils}/bin/true"
+            ]
+          );
           serviceConfig.LoadCredential = lib.mkIf (value.loadCredentials != [ ]) value.loadCredentials;
           onSuccess = lib.mkIf (value.cleanupCommand != null) [ "restic-backups-${name}-cleanup.service" ];
           onFailure = lib.mkIf (value.cleanupCommand != null) [ "restic-backups-${name}-cleanup.service" ];

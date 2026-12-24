@@ -212,10 +212,45 @@ This is kinda unsafe. Should probably fix at some point for better security
 
 ## Backups
 
-- Health checks TODO
-- backups are done with restic
-- backups are done to backblaze
-- backups are in the format of `bucket/{hostname}.{service_name}`
+On a server with enabled Restic jobs, run `sudo backups`. Type to filter, use
+the arrows to select a job, and press Enter to see its snapshots, newest first.
+The first screen shows local systemd state for this boot. The second shows
+repository data including location, snapshot ID, logical size and tags.
+
+Pick a snapshot to browse files, recover a directory, compare two snapshots in
+one repository, inspect metadata or check the repository. In the file browser,
+Enter opens a directory or recovers the selected file. Esc goes up a directory.
+Recovery writes to a fresh private directory under `/var/tmp` and verifies the
+files. Remove the recovered data when you're done.
+
+```sh
+sudo backups list
+sudo backups snapshots vaultwarden
+sudo backups browse vaultwarden --from b2
+sudo backups restore vaultwarden --snapshot "$ID" --target /var/tmp/my-new-directory
+sudo backups check vaultwarden
+sudo backups run vaultwarden
+```
+
+The target must not exist. Use a unique snapshot ID or prefix. Omit the ID to
+pick interactively. Use `--from` to disambiguate copies or skip an unavailable
+repository. Jobs use the current Backblaze repository
+`bucket/{hostname}.{service_name}` by default. A job's `restoreSources` maps
+location names to existing NixOS Restic job names. It only controls recovery.
+
+### Vaultwarden database recovery
+
+`sudo backups restore vaultwarden --apply` replaces the old
+`vaultwarden-restore` command. Select a snapshot and type the service name to
+confirm. This is the only live application action currently offered by the menu.
+It restores the SQLite database only. The dump excludes signing keys, attachments
+and Sends.
+
+Recovery checks the staged dump before stopping the service, saves the previous
+database under `/var/lib/bitwarden_rs/recovery.*/previous.sqlite3`, and rolls
+back if startup or the health check fails. Keep the printed rollback path until
+you've verified the vault. A concurrent backup or recovery will fail while the
+database is being replaced.
 
 ## TODO
 
