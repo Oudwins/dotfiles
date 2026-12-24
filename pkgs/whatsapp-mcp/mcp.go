@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 	"slices"
 	"time"
@@ -24,10 +25,13 @@ type Message struct {
 	FromMe     bool   `json:"from_me"`
 	Time       string `json:"time"`
 	Text       string `json:"text"`
+	Media      string `json:"media,omitempty" jsonschema:"kind of media attached: image, sticker, video, audio or voice; get_media fetches it"`
 }
 
-const messageColumns = `m.seq, m.account, m.chat, COALESCE(c.name, ''), m.id, m.sender, m.sender_name, m.from_me, m.time, m.text
-	FROM messages m LEFT JOIN chats c ON c.account = m.account AND c.jid = m.chat`
+const messageColumns = `m.seq, m.account, m.chat, COALESCE(c.name, ''), m.id, m.sender, m.sender_name, m.from_me, m.time, m.text,
+	COALESCE(md.kind, '')
+	FROM messages m LEFT JOIN chats c ON c.account = m.account AND c.jid = m.chat
+	LEFT JOIN media md ON md.account = m.account AND md.chat = m.chat AND md.id = m.id`
 
 func scanMessages(rows *sql.Rows, err error) ([]Message, error) {
 	if err != nil {
@@ -38,7 +42,7 @@ func scanMessages(rows *sql.Rows, err error) ([]Message, error) {
 	for rows.Next() {
 		var m Message
 		var unix int64
-		if err := rows.Scan(&m.Seq, &m.Account, &m.Chat, &m.ChatName, &m.ID, &m.Sender, &m.SenderName, &m.FromMe, &unix, &m.Text); err != nil {
+		if err := rows.Scan(&m.Seq, &m.Account, &m.Chat, &m.ChatName, &m.ID, &m.Sender, &m.SenderName, &m.FromMe, &unix, &m.Text, &m.Media); err != nil {
 			return nil, err
 		}
 		m.Time = formatTime(unix)
@@ -99,8 +103,20 @@ type NewMessagesOut struct {
 
 type SendMessageIn struct {
 	Chat    string `json:"chat" jsonschema:"chat JID or phone number with country code"`
-	Text    string `json:"text"`
+	Text    string `json:"text,omitempty" jsonschema:"the message, or the caption of an image or video"`
+	Media   string `json:"media,omitempty" jsonschema:"file to send: s3:<key> in the temp bucket, an https:// URL, or message:<seq> for the media of a stored message"`
+	As      string `json:"as,omitempty" jsonschema:"what to send media as: image, sticker, video, audio or voice (a voice note); defaults to the kind of a message:<seq>"`
 	Account string `json:"account,omitempty" jsonschema:"linked account to send from; may be omitted while only one is linked"`
+}
+
+type GetMediaIn struct {
+	Seq int64 `json:"seq" jsonschema:"seq of a message with media"`
+}
+
+type GetMediaOut struct {
+	Key  string `json:"key" jsonschema:"key of the file in the temp bucket"`
+	Kind string `json:"kind"`
+	Mime string `json:"mime"`
 }
 
 type SendMessageOut struct {
@@ -211,7 +227,20 @@ func (a *App) mcpHandler() http.Handler {
 		return nil, out, nil
 	})
 
-	mcp.AddTool(server, &mcp.Tool{Name: "send_message", Description: "Send a text message to any chat. " + a.limits.describe()},
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "get_media",
+		Description: "Put a message's image, sticker, video or audio in the temp bucket and return its key there. " +
+			"It is downloaded from WhatsApp on the first call; media WhatsApp no longer has is asked of the phone again, which can take a minute.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in GetMediaIn) (*mcp.CallToolResult, GetMediaOut, error) {
+		out, err := a.getMedia(ctx, in.Seq)
+		return nil, out, err
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "send_message",
+		Description: "Send a text, image, sticker, video, audio or voice note message to any chat. " +
+			"Media is converted so WhatsApp plays it, from any format ffmpeg reads. " + a.limits.describe(),
+	},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in SendMessageIn) (*mcp.CallToolResult, SendMessageOut, error) {
 			client, err := a.client(in.Account)
 			if err != nil {
@@ -223,19 +252,35 @@ func (a *App) mcpHandler() http.Handler {
 			}
 			chat = chatJID(ctx, client, chat)
 			account := client.Store.ID.User
-			unlock, cold, err := a.pace(ctx, account, chat, in.Text)
+			msg := &waE2E.Message{Conversation: proto.String(in.Text)}
+			var hash []byte
+			if in.Media != "" {
+				if msg, err = a.mediaMessage(ctx, client, in); err != nil {
+					return nil, SendMessageOut{}, err
+				}
+				_, media := mediaOf(msg)
+				hash = part(media).GetFileSHA256()
+			} else if in.Text == "" {
+				return nil, SendMessageOut{}, errors.New("pass text, media or both")
+			}
+			text := messageText(msg)
+			unlock, cold, err := a.pace(ctx, account, chat, text, hash)
 			if err != nil {
 				return nil, SendMessageOut{}, err
 			}
 			defer unlock()
-			resp, err := client.SendMessage(ctx, chat, &waE2E.Message{Conversation: proto.String(in.Text)})
+			resp, err := client.SendMessage(ctx, chat, msg)
 			if err != nil {
 				return nil, SendMessageOut{}, a.pauseIfRateLimited(ctx, account, err)
 			}
-			_, err = a.db.ExecContext(ctx,
-				`INSERT INTO messages (account, chat, id, sender, sender_name, from_me, time, text, live)
-				VALUES (?, ?, ?, ?, '', 1, ?, ?, 1) ON CONFLICT DO NOTHING`,
-				account, chat.String(), resp.ID, client.Store.ID.ToNonAD().String(), resp.Timestamp.Unix(), in.Text)
+			// The media first, as in save. What it was sent to and as may be LIDs; a media retry needs them.
+			err = a.saveMedia(ctx, account, chat, resp.ID, cmp.Or(resp.Chat, chat), cmp.Or(resp.Sender, client.Store.ID.ToNonAD()), msg)
+			if err == nil {
+				_, err = a.db.ExecContext(ctx,
+					`INSERT INTO messages (account, chat, id, sender, sender_name, from_me, time, text, live)
+					VALUES (?, ?, ?, ?, '', 1, ?, ?, 1) ON CONFLICT DO NOTHING`,
+					account, chat.String(), resp.ID, client.Store.ID.ToNonAD().String(), resp.Timestamp.Unix(), text)
+			}
 			if err == nil {
 				_, err = a.db.ExecContext(ctx, `INSERT INTO sent (account, chat, id, cold) VALUES (?, ?, ?, ?)`,
 					account, chat.String(), resp.ID, cold)
