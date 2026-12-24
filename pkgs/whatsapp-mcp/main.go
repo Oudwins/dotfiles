@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -60,6 +61,23 @@ CREATE TABLE IF NOT EXISTS sent (
 	cold INTEGER NOT NULL,
 	PRIMARY KEY (account, chat, id)
 );
+-- The media of messages, downloaded from WhatsApp on request.
+CREATE TABLE IF NOT EXISTS media (
+	account TEXT NOT NULL,
+	chat TEXT NOT NULL,
+	id TEXT NOT NULL,
+	-- image, sticker, video, audio or voice.
+	kind TEXT NOT NULL,
+	-- A waE2E.Message holding only the media, with its keys and path.
+	message BLOB NOT NULL,
+	-- SHA-256 of the file, which the same-message limit compares; WhatsApp may omit it.
+	hash BLOB,
+	-- The chat and sender as WhatsApp gave them, before mapping LIDs to phone
+	-- numbers; asking the phone to upload expired media again needs them.
+	raw_chat TEXT NOT NULL,
+	raw_sender TEXT NOT NULL,
+	PRIMARY KEY (account, chat, id)
+);
 -- Until when an account sends nothing after WhatsApp rate limited it.
 CREATE TABLE IF NOT EXISTS paused (
 	account TEXT PRIMARY KEY,
@@ -75,6 +93,9 @@ type App struct {
 	links     map[string]*Link
 	sending   map[string]*sync.Mutex // by account, held while a message is paced and sent
 	limits    Limits
+	bucket    *Bucket
+	// By message ID, where media retries' answers go while one waits.
+	retries map[string]chan *events.MediaRetry
 }
 
 func main() {
@@ -92,7 +113,23 @@ func main() {
 	flag.IntVar(&limits.NewPerDay, "new-per-day", 0, "chats that never wrote to the account sent to per day")
 	flag.IntVar(&limits.SameTextChats, "same-text-chats", 0, "chats the same text is sent to per hour")
 	flag.DurationVar(&limits.Pause, "rate-limited-pause", 0, "how long an account sends nothing after WhatsApp rate limits it")
+	s3 := flag.String("s3", "http://127.0.0.1:9000", "S3 endpoint of the bucket media passes through")
+	bucket := Bucket{}
+	flag.StringVar(&bucket.name, "bucket", "temp", "bucket media passes through")
+	flag.StringVar(&bucket.accessKey, "s3-access-key", "", "S3 access key")
+	secretKeyFile := flag.String("s3-secret-key-file", "", "file holding the S3 secret key")
 	flag.Parse()
+
+	endpoint, err := url.Parse(*s3)
+	if err != nil {
+		log.Fatal(err)
+	}
+	bucket.endpoint = endpoint
+	secretKey, err := os.ReadFile(*secretKeyFile)
+	if err != nil {
+		log.Fatal(err)
+	}
+	bucket.secretKey = strings.TrimSpace(string(secretKey))
 
 	db, err := sql.Open("sqlite3", "file:"+filepath.Join(*data, "whatsapp.db")+"?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000")
 	if err != nil {
@@ -109,7 +146,7 @@ func main() {
 	store.SetOSInfo("Hermes", [3]uint32{1, 0, 0})
 
 	app := &App{db: db, container: container, clients: map[string]*whatsmeow.Client{}, links: map[string]*Link{},
-		sending: map[string]*sync.Mutex{}, limits: limits}
+		sending: map[string]*sync.Mutex{}, limits: limits, bucket: &bucket, retries: map[string]chan *events.MediaRetry{}}
 	devices, err := container.GetAllDevices(ctx)
 	if err != nil {
 		log.Fatal(err)
@@ -167,6 +204,15 @@ func (a *App) handle(client *whatsmeow.Client, evt any) {
 		for _, group := range groups {
 			a.nameChat(ctx, account, group.JID, group.Name, true)
 		}
+	case *events.MediaRetry:
+		a.mu.Lock()
+		if answer, ok := a.retries[evt.MessageID]; ok {
+			select {
+			case answer <- evt:
+			default:
+			}
+		}
+		a.mu.Unlock()
 	case *events.LoggedOut:
 		// whatsmeow has already deleted the device.
 		a.mu.Lock()
@@ -198,11 +244,18 @@ func (a *App) save(ctx context.Context, client *whatsmeow.Client, msg *events.Me
 	account := client.Store.ID.User
 	chat := chatJID(ctx, client, msg.Info.Chat)
 	sender := chatJID(ctx, client, msg.Info.Sender)
-	_, err := a.db.ExecContext(ctx,
-		`INSERT INTO messages (account, chat, id, sender, sender_name, from_me, time, text, live)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-		account, chat.String(), msg.Info.ID, sender.String(), msg.Info.PushName,
-		msg.Info.IsFromMe, msg.Info.Timestamp.Unix(), text, live)
+	// The media first: new_messages may return the message as soon as it is stored.
+	var err error
+	if !msg.IsViewOnce {
+		err = a.saveMedia(ctx, account, chat, msg.Info.ID, msg.Info.Chat, msg.Info.Sender, msg.Message)
+	}
+	if err == nil {
+		_, err = a.db.ExecContext(ctx,
+			`INSERT INTO messages (account, chat, id, sender, sender_name, from_me, time, text, live)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+			account, chat.String(), msg.Info.ID, sender.String(), msg.Info.PushName,
+			msg.Info.IsFromMe, msg.Info.Timestamp.Unix(), text, live)
+	}
 	if err != nil {
 		log.Printf("save message: %v", err)
 	}

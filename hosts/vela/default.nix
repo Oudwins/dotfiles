@@ -41,7 +41,8 @@
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent/screen.nix")
     # Hermes searches and browses from the exit node picked at exitnode.vela.<domain>
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent/exit-node.nix")
-    (configLib.relativeToRoot "modules/nixos/services/whatsapp-mcp")
+    # Hermes reads and sends WhatsApp messages, and their media through RustFS's temp bucket
+    (configLib.relativeToRoot "modules/nixos/services/hermes-agent/whatsapp.nix")
     (configLib.relativeToRoot "modules/nixos/services/executor")
     (configLib.relativeToRoot "modules/nixos/services/firecrawl")
     (configLib.relativeToRoot "modules/nixos/services/matrix")
