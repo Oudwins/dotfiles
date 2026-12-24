@@ -10,7 +10,6 @@ files:
 ignores:
   - modules/shared/my.nix
   # Baseline: files that already broke this rule when it was added. Only remove entries.
-  - modules/nixos/core/restic-backup.nix
   - modules/nixos/core/server-base/hardware-acceleration.nix
   - modules/nixos/core/smtp-env.nix
   - modules/nixos/core/sops/default.nix
