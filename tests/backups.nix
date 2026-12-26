@@ -48,7 +48,6 @@ let
     "tubby"
     "faker"
     "vela"
-    "iss-prod"
     "iss-dev"
   ];
 in

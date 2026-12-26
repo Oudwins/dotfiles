@@ -217,7 +217,8 @@ Every `my.resticBackup` job backs up to each RustFS server in the machine's
 `restic-<hostname>/<job>` at `backups.<target>.<domain>`, reached over the
 tailnet. A job with `critical = true` also backs up to Backblaze B2, at
 `bucket/<hostname>.<job>`. B2 has about 10 GB, so only tubby's Vaultwarden is
-critical:
+critical. iss can't reach vela, so it sets `rustfsTargets = [ ]` and marks its
+WordPress job critical, which keeps it on B2 only:
 
 ```nix
 my.restic.rustfsTargets = [ "vela" "offsite" ]; # per machine
