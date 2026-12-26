@@ -20,7 +20,7 @@ in
     # RustFS servers every job on this machine backs up to, by the storage host's
     # my.server.location (served at backups.<location>.<domain>). The first is
     # the default restore source. The storage host grants each source its bucket.
-    # Empty on a machine that can't reach any: its jobs must be critical (B2 only).
+    # Empty on a machine that can't reach any: all its jobs then go to B2.
     restic.rustfsTargets = mkOption {
       type = types.listOf types.str;
       default = [ "vela" ];

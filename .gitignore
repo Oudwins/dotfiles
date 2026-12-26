@@ -24,6 +24,7 @@ home-files/tmx/.zshrc
 home-files/tmx/.config/gtk-3.0/settings.ini
 
 # Local/generated files
+result
 nixos/trace.txt
 home-files/tmx/.agents/.skill-lock.json
 # Claude Code runtime data (sessions, backups, plugins, cache); only these two

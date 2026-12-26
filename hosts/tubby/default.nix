@@ -103,9 +103,6 @@ in
 
   # SERVER OPTIONS
   my.server.location = "t";
-  # Also back up to Backblaze B2.
-  my.resticBackup.vaultwarden.critical = true;
-  my.resticBackup.memos.critical = true;
 
   sops.secrets."wifi-control/digi/username" = wifiControlSecret;
   sops.secrets."wifi-control/digi/password" = wifiControlSecret;
