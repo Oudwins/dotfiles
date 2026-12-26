@@ -1,132 +1,225 @@
+# Every my.resticBackup job writes to each RustFS server in my.restic.rustfsTargets,
+# and critical jobs also to Backblaze B2. A machine with no RustFS target sends
+# every job to B2. restic-backups-<job> prepares the data
+# once on the job's timer, starts one worker per destination
+# (restic-backups-<job>-<destination>) and fails if any of them fails, then runs
+# the cleanup. restic-<job> is the job's first destination.
 {
   config,
+  configLib,
   pkgs,
   lib,
   ...
 }:
-# ! Trigger these backups mannually for testing
-# mybackup = service name generally
-# sudo systemctl start restic-backups-mybackup.service
-# sudo systemctl status restic-backups-mybackup.service
-# sudo journalctl -u restic-backups-mybackup.service
-# ! Trigger Restore (generally)
-# sudo ${serviceName}-restore
 let
   cfg = lib.filterAttrs (_: value: value.enable) config.my.resticBackup;
+  inherit (config.my.restic) rustfsTargets;
+  host = config.networking.hostName;
+  group = config.users.groups.backup.name;
+  toB2 = value: value.critical || !useRustfs;
+  anyCritical = lib.any toB2 (lib.attrValues cfg);
+  healthchecksEnable = lib.any (value: value.healthchecks.enable) (lib.attrValues cfg);
+  # NixOS Restic's default schedule, unless the job sets one (null: manual only).
+  timerConfig =
+    value:
+    value.extraConfig.timerConfig or {
+      OnCalendar = "daily";
+      Persistent = true;
+    };
 
-  healthchecksEnable = (lib.filterAttrs (_: value: value.healthchecks.enable) cfg) != { };
-  repositoryTemplateName = name: "restic-repository-${name}";
+  destinations = value: rustfsTargets ++ lib.optional (toB2 value) "b2";
+  worker = name: destination: "${name}-${destination}";
+  workerUnit = name: destination: "restic-backups-${worker name destination}.service";
+
+  secret = name: config.sops.secrets.${name}.path or "/run/secrets/${name}";
+  rustfsEnvironment =
+    config.sops.templates."restic-rustfs.env".path or "/run/secrets/restic/rustfs-environment";
+  useRustfs = rustfsTargets != [ ];
+  b2Repository =
+    name:
+    config.sops.templates."restic-repository-${name}".path or "/run/secrets/restic/repository-${name}";
+
+  # Path-style requests to the storage host's nginx, which only forwards bucket paths.
+  repository =
+    name: destination:
+    if destination == "b2" then
+      {
+        repositoryFile = b2Repository name;
+        environmentFile = secret "restic/environment";
+      }
+    else
+      {
+        repository = "s3:https://backups.${destination}.${config.my.domain}/restic-${host}/${name}";
+        environmentFile = rustfsEnvironment;
+        extraOptions = [
+          "s3.bucket-lookup=path"
+          "s3.region=us-east-1"
+        ];
+      };
 in
 {
-  options.my.resticBackup = lib.mkOption {
-    type = lib.types.attrsOf (
-      lib.types.submodule {
-        options = {
-          enable = lib.mkEnableOption "";
-          user = lib.mkOption {
-            type = lib.types.str;
-            default = config.users.users.root.name;
-          };
-          healthchecks.enable = lib.mkEnableOption "";
-          # systemd LoadCredential entries ("id:/path") made available to the job via
-          # $CREDENTIALS_DIRECTORY, so it can read secrets without running as root
-          loadCredentials = lib.mkOption {
-            type = lib.types.listOf lib.types.str;
-            default = [ ];
-          };
-          # Runs after the job succeeds or fails, as its own unit with the same user and
-          # credentials. Use instead of backupCleanupCommand (ExecStopPost), which runs
-          # after systemd has already removed the credentials.
-          cleanupCommand = lib.mkOption {
-            type = lib.types.nullOr lib.types.lines;
-            default = null;
-          };
-          extraConfig = lib.mkOption {
-            type = lib.types.attrsOf lib.types.anything;
-            default = { };
-          };
-        };
-      }
-    );
-    default = { };
-  };
-
   config = lib.mkIf (cfg != { }) {
+    assertions = [
+      {
+        assertion = lib.allUnique rustfsTargets && !(lib.elem "b2" rustfsTargets);
+        message = "my.restic.rustfsTargets must be unique and must not contain b2";
+      }
+    ];
+
+    environment.systemPackages = [
+      (pkgs.callPackage ../../../pkgs/backups {
+        jobs = lib.mapAttrs (name: job: {
+          sources = lib.genAttrs (destinations job) (destination: "restic-${worker name destination}");
+          apply = if job.restoreApplication == null then null else lib.getExe job.restoreApplication;
+        }) cfg;
+      })
+    ]
+    # Restore helpers keep using restic-<job>, which opens its first destination.
+    ++ lib.mapAttrsToList (
+      name: value:
+      pkgs.writeShellScriptBin "restic-${name}" ''
+        exec restic-${worker name (lib.head (destinations value))} "$@"
+      ''
+    ) cfg;
+
     systemd.tmpfiles.rules =
-      (
-        lib.optionals (!config.my.sops.enable) [
-          "z /run/secrets/restic/environment 440 root ${config.users.groups.backup.name} -"
-          "z /run/secrets/restic/password 440 root ${config.users.groups.backup.name} -"
-          "z /run/secrets/healthchecks-ping-key 440 root ${config.users.groups.backup.name} -"
+      lib.optionals (!config.my.sops.enable) (
+        [
+          "z /run/secrets/restic/password 440 root ${group} -"
+          "z /run/secrets/restic/rustfs-environment 440 root ${group} -"
+          "z /run/secrets/healthchecks-ping-key 440 root ${group} -"
         ]
-        ++ lib.mapAttrsToList (
-          name: _: "z /run/secrets/restic/repository-${name} 440 root ${config.users.groups.backup.name} -"
-        ) cfg
+        ++ lib.optional anyCritical "z /run/secrets/restic/environment 440 root ${group} -"
+        ++ lib.mapAttrsToList (name: _: "z ${b2Repository name} 440 root ${group} -") (
+          lib.filterAttrs (_: toB2) cfg
+        )
       )
-      ++ lib.mapAttrsToList (
-        name: value: "d /var/cache/restic-backups-${name} 700 ${value.user} ${value.user} -"
-      ) cfg;
+      ++ lib.concatLists (
+        lib.mapAttrsToList (
+          name: value:
+          map (
+            destination:
+            "d /var/cache/restic-backups-${worker name destination} 700 ${value.user} ${value.user} -"
+          ) (destinations value)
+        ) cfg
+      );
 
     # adds users from the resticBackup.user option to the backup group
     users.groups.backup.members = builtins.filter (user: user != config.users.users.root.name) (
       lib.mapAttrsToList (_: value: value.user) cfg
     );
 
-    sops.secrets = lib.optionalAttrs config.my.sops.enable (
+    sops = lib.optionalAttrs config.my.sops.enable (
       let
-        resticPermissions = {
+        permissions = {
           mode = "440";
-          group = config.users.groups.backup.name;
+          inherit group;
         };
       in
       {
-        "restic/repo" = resticPermissions;
-        "restic/environment" = resticPermissions;
-        "restic/password" = resticPermissions;
-        "healthchecks-ping-key" = lib.mkIf healthchecksEnable resticPermissions;
+        secrets = {
+          "restic/password" = permissions;
+          # Shared with the storage hosts, which grant this machine its bucket.
+          "restic/rustfs-secret-key" = lib.mkIf useRustfs (
+            permissions
+            // {
+              sopsFile = configLib.secretFile "sops/shared/restic-${host}.yaml";
+            }
+          );
+          "restic/repo" = lib.mkIf anyCritical permissions;
+          "restic/environment" = lib.mkIf anyCritical permissions;
+          "healthchecks-ping-key" = lib.mkIf healthchecksEnable permissions;
+        };
+        templates =
+          lib.optionalAttrs useRustfs {
+            "restic-rustfs.env" = permissions // {
+              content = ''
+                AWS_ACCESS_KEY_ID=restic-${host}
+                AWS_SECRET_ACCESS_KEY=${config.sops.placeholder."restic/rustfs-secret-key"}
+              '';
+            };
+          }
+          // lib.mapAttrs' (
+            name: _:
+            lib.nameValuePair "restic-repository-${name}" (
+              permissions
+              // {
+                content = "${config.sops.placeholder."restic/repo"}/${host}.${name}";
+              }
+            )
+          ) (lib.filterAttrs (_: toB2) cfg);
       }
     );
 
-    sops.templates = lib.optionalAttrs config.my.sops.enable (
-      lib.mapAttrs' (
-        name: _:
-        lib.nameValuePair (repositoryTemplateName name) {
-          content = "${config.sops.placeholder."restic/repo"}/${config.networking.hostName}.${name}";
-          mode = "0440";
-          group = config.users.groups.backup.name;
-        }
+    # Workers only upload: preparation, cleanup and the timer belong to the job.
+    services.restic.backups = lib.mkMerge (
+      lib.mapAttrsToList (
+        name: value:
+        lib.listToAttrs (
+          map (
+            destination:
+            lib.nameValuePair (worker name destination) (
+              {
+                inherit (value) user;
+                initialize = true;
+                passwordFile = secret "restic/password";
+                pruneOpts = [
+                  "--keep-daily 7"
+                  "--keep-weekly 4"
+                  "--keep-monthly 6"
+                  "--keep-yearly 1"
+                ];
+              }
+              // removeAttrs value.extraConfig [
+                "backupPrepareCommand"
+                "backupCleanupCommand"
+                "timerConfig"
+              ]
+              // repository name destination
+              // {
+                timerConfig = null;
+              }
+            )
+          ) (destinations value)
+        )
       ) cfg
     );
 
-    services.restic.backups = lib.mapAttrs (
+    systemd.timers = lib.mapAttrs' (
       name: value:
-      {
-        inherit (value) user;
-        initialize = true;
-        repositoryFile =
-          if config.my.sops.enable then
-            config.sops.templates.${repositoryTemplateName name}.path
-          else
-            "/run/secrets/restic/repository-${name}";
-        environmentFile =
-          config.sops.secrets."restic/environment".path or "/run/secrets/restic/environment";
-        passwordFile = config.sops.secrets."restic/password".path or "/run/secrets/restic/password";
-        pruneOpts = [
-          "--keep-daily 7"
-          "--keep-weekly 4"
-          "--keep-monthly 6"
-          "--keep-yearly 1"
-        ];
+      lib.nameValuePair "restic-backups-${name}" {
+        wantedBy = [ "timers.target" ];
+        timerConfig = timerConfig value;
       }
-      // value.extraConfig
-    ) cfg;
+    ) (lib.filterAttrs (_: value: timerConfig value != null) cfg);
 
     systemd.services = lib.mkMerge [
       (lib.mapAttrs' (
         name: value:
-        # mkIf rather than filterAttrs: the attr names must not depend on option values
         lib.nameValuePair "restic-backups-${name}" {
-          serviceConfig.LoadCredential = lib.mkIf (value.loadCredentials != [ ]) value.loadCredentials;
+          description = "Restic backup ${name}";
+          restartIfChanged = false;
+          preStart = lib.mkIf (
+            value.extraConfig.backupPrepareCommand or null != null
+          ) "${pkgs.writeScript "backupPrepareCommand" value.extraConfig.backupPrepareCommand}";
+          postStop = lib.mkIf (
+            value.extraConfig.backupCleanupCommand or null != null
+          ) "${pkgs.writeScript "backupCleanupCommand" value.extraConfig.backupCleanupCommand}";
+          serviceConfig = {
+            Type = "oneshot";
+            User = value.user;
+            # Check before preparation, including for manual systemctl starts.
+            ExecStartPre = lib.mkIf (value.restoreApplication != null) (
+              lib.mkBefore [
+                "+${pkgs.util-linux}/bin/flock -n /run/restic-restore-${name}.lock ${pkgs.coreutils}/bin/true"
+              ]
+            );
+            # Waits for every destination, and fails if any of them failed.
+            ExecStart = "+${pkgs.systemd}/bin/systemctl start ${
+              lib.concatMapStringsSep " " (workerUnit name) (destinations value)
+            }";
+            LoadCredential = lib.mkIf (value.loadCredentials != [ ]) value.loadCredentials;
+          };
           onSuccess = lib.mkIf (value.cleanupCommand != null) [ "restic-backups-${name}-cleanup.service" ];
           onFailure = lib.mkIf (value.cleanupCommand != null) [ "restic-backups-${name}-cleanup.service" ];
         }

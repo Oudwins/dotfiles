@@ -1,7 +1,6 @@
 {
   config,
   pkgs,
-  lib,
   ...
 }:
 let
@@ -19,6 +18,8 @@ in
     enable = true;
     user = "root";
     healthchecks.enable = true;
+    # Also back up to Backblaze B2.
+    critical = true;
 
     extraConfig = {
       backupPrepareCommand = ''
@@ -31,35 +32,51 @@ in
       '';
       paths = [ backupDir ];
     };
+    restoreApplication = pkgs.writeShellApplication {
+      name = "restore-vaultwarden-database";
+      runtimeInputs = with pkgs; [
+        coreutils
+        curl
+        sqlite
+        systemd
+        util-linux
+      ];
+      text = ''
+        dump="$1${backupDir}/db.sqlite3.dump"
+        db=${dataDir}/db.sqlite3
+        test -s "$db"
+        test "$(tail -n1 "$dump")" = 'COMMIT;' || { echo "Incomplete SQLite dump" >&2; exit 1; }
+
+        # Import as the service user. Never run shell commands from a dump.
+        as_user() { setpriv --reuid=${userName} --regid=${groupName} --init-groups "$@"; }
+        work=$(as_user mktemp -d ${dataDir}/recovery.XXXXXXXX)
+        new="$work/new.sqlite3"
+        old="$work/previous.sqlite3"
+        trap 'as_user rm -f "$new"' EXIT
+        as_user sqlite3 -safe -bail "$new" < "$dump" >/dev/null
+        test "$(as_user sqlite3 "$new" 'PRAGMA integrity_check;')" = ok
+        as_user sqlite3 -bail "$new" 'SELECT uuid FROM users LIMIT 0; SELECT uuid FROM ciphers LIMIT 0;'
+
+        # SQLite's backup API includes WAL state and replaces the DB transactionally.
+        systemctl is-active --quiet vaultwarden.service
+        trap 'as_user rm -f "$new"; systemctl start vaultwarden.service' EXIT
+        systemctl stop vaultwarden.service
+        as_user sqlite3 -bail "$db" ".backup '$old'"
+        echo "Previous database saved in $old"
+        as_user sqlite3 -bail "$db" ".restore '$new'"
+        if ! systemctl start vaultwarden.service ||
+           ! curl -fsS --max-time 3 --retry 10 --retry-connrefused --retry-delay 1 \
+             http://127.0.0.1:${toString config.services.vaultwarden.config.ROCKET_PORT}/alive >/dev/null; then
+          echo "Vaultwarden failed its health check. Reverting to $old" >&2
+          systemctl stop vaultwarden.service
+          as_user sqlite3 -bail "$db" ".restore '$old'"
+          exit 1
+        fi
+        trap - EXIT
+        as_user rm -f "$new"
+      '';
+    };
   };
 
-  environment.systemPackages = [
-    pkgs.sqlite # required for the db commands
-    (pkgs.writeShellApplication {
-      # Not sure about this. Might not work. Unsure if the directories are correct
-      name = "${serviceName}-restore";
-      text = ''
-        sudo systemctl stop ${serviceName}
-
-        # Restore the latest backup
-        restic-${serviceName} restore --target / latest
-
-        # Remove any WAL files and the existing database
-        sudo rm -f ${dataDir}/db.sqlite3*
-
-        # Move the restored backup to the correct location
-        ${pkgs.sqlite}/bin/sqlite3 ${dataDir}/db.sqlite3 < ${backupDir}/db.sqlite3.dump
-        ${pkgs.sqlite}/bin/sqlite3 ${dataDir}/db.sqlite3-shm < ${backupDir}/db.sqlite3-shm.dump
-        ${pkgs.sqlite}/bin/sqlite3 ${dataDir}/db.sqlite3-wal < ${backupDir}/db.sqlite3-wal.dump
-
-        # Change permissions on new dbs
-        sudo chown ${userName}:${groupName} ${dataDir}/db.sqlite3*
-        sudo chown ${userName}:${groupName} ${dataDir}/db.sqlite3-shm*
-        sudo chown ${userName}:${groupName} ${dataDir}/db.sqlite3-wal*
-
-        # Start vaultwarden back up
-        sudo systemctl start ${serviceName}
-      '';
-    })
-  ];
+  environment.systemPackages = [ pkgs.sqlite ];
 }

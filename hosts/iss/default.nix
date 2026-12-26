@@ -62,6 +62,8 @@ in
   # SERVER OPTIONS
   my.server.location = "iss";
   my.server.security.level = "public";
+  # iss can't reach vela's RustFS, so its backups go to Backblaze B2 only.
+  my.restic.rustfsTargets = [ ];
   networking.hostName = "iss-prod"; # Define your hostname.
   time.timeZone = "Europe/Madrid";
 

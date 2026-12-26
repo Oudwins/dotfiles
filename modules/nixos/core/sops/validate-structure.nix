@@ -79,7 +79,7 @@ let
       file = builtins.unsafeDiscardStringContext (toString (getSopsFile name));
       data = sopsFileData.${file};
     in
-    data != null && builtins.elem name (yamlPaths data);
+    data != null && builtins.elem config.sops.secrets.${name}.key (yamlPaths data);
 
   missingFiles = lib.filter (
     file: sopsFileData.${builtins.unsafeDiscardStringContext (toString file)} == null
