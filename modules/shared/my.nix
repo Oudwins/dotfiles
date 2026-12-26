@@ -167,6 +167,7 @@ in
       wifiControl = "wifi";
       exitNode = "exitnode";
       gitea = "gitea";
+      forgejo = "forgejo";
       manager = "manager";
       couchdb = "couchdb";
       whatsapp = "whatsapp";
