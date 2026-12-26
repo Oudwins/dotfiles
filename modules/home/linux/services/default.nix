@@ -24,6 +24,8 @@
       dawnTime = "05:00";
       duskTime = "21:00";
     };
+    # Without a session agent, pkexec (used by Eddie) falls back to its textual agent, which fails with "No session for cookie".
+    polkit-gnome.enable = true;
     udiskie = {
       enable = true;
       notify = false;
