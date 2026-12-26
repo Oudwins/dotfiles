@@ -216,13 +216,13 @@ Every `my.resticBackup` job backs up to each RustFS server in the machine's
 `my.restic.rustfsTargets` (default `[ "vela" ]`), into
 `restic-<hostname>/<job>` at `backups.<target>.<domain>`, reached over the
 tailnet. A job with `critical = true` also backs up to Backblaze B2, at
-`bucket/<hostname>.<job>`. B2 has about 10 GB, so only tubby's Vaultwarden and Memos are
-critical. iss can't reach vela, so it sets `rustfsTargets = [ ]` and marks its
-WordPress job critical, which keeps it on B2 only:
+`bucket/<hostname>.<job>`. B2 has about 10 GB, so only Vaultwarden and Memos
+set it, in their service modules. A machine with no RustFS target sends every
+job to B2: iss can't reach vela, so it sets `rustfsTargets = [ ]`.
 
 ```nix
 my.restic.rustfsTargets = [ "vela" "offsite" ]; # per machine
-my.resticBackup.vaultwarden.critical = true;    # per job
+my.resticBackup.vaultwarden.critical = true;    # per job, in its service module
 ```
 
 `restic-backups-<job>` runs on the job's timer. It prepares the data once, starts
@@ -231,11 +231,11 @@ of them fails, after the others finish. Each destination prunes on its own.
 `restic-<job>-<destination>` opens a single repository. `restic-<job>` opens the
 first RustFS target, which the older restore helpers use.
 
-A storage host grants each source machine a private bucket and a key that only
-reaches it (`hosts/vela/backups.nix`). The key is in nix-secrets
+A storage host grants a private bucket and a key that only reaches it to every
+machine in the flake whose `rustfsTargets` lists it (`hosts/vela/backups.nix`). The key is in nix-secrets
 `sops/shared/restic-<hostname>.yaml`, readable by the source and the storage
 host. To add a storage location, import the same grants there, then add it to the
-machines' `rustfsTargets`. Removing a target stops new backups without deleting
+machines' `rustfsTargets`. A new source machine also needs its key file. Removing a target stops new backups without deleting
 any snapshots.
 
 On a server with enabled Restic jobs, run `sudo backups`. Type to filter, use

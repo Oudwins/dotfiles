@@ -1,5 +1,6 @@
 # Every my.resticBackup job writes to each RustFS server in my.restic.rustfsTargets,
-# and critical jobs also to Backblaze B2. restic-backups-<job> prepares the data
+# and critical jobs also to Backblaze B2. A machine with no RustFS target sends
+# every job to B2. restic-backups-<job> prepares the data
 # once on the job's timer, starts one worker per destination
 # (restic-backups-<job>-<destination>) and fails if any of them fails, then runs
 # the cleanup. restic-<job> is the job's first destination.
@@ -15,7 +16,8 @@ let
   inherit (config.my.restic) rustfsTargets;
   host = config.networking.hostName;
   group = config.users.groups.backup.name;
-  anyCritical = lib.any (value: value.critical) (lib.attrValues cfg);
+  toB2 = value: value.critical || !useRustfs;
+  anyCritical = lib.any toB2 (lib.attrValues cfg);
   healthchecksEnable = lib.any (value: value.healthchecks.enable) (lib.attrValues cfg);
   # NixOS Restic's default schedule, unless the job sets one (null: manual only).
   timerConfig =
@@ -25,7 +27,7 @@ let
       Persistent = true;
     };
 
-  destinations = value: rustfsTargets ++ lib.optional value.critical "b2";
+  destinations = value: rustfsTargets ++ lib.optional (toB2 value) "b2";
   worker = name: destination: "${name}-${destination}";
   workerUnit = name: destination: "restic-backups-${worker name destination}.service";
 
@@ -62,10 +64,6 @@ in
         assertion = lib.allUnique rustfsTargets && !(lib.elem "b2" rustfsTargets);
         message = "my.restic.rustfsTargets must be unique and must not contain b2";
       }
-      {
-        assertion = useRustfs || lib.all (value: value.critical) (lib.attrValues cfg);
-        message = "Without my.restic.rustfsTargets, every backup job must be critical (B2) to go anywhere";
-      }
     ];
 
     environment.systemPackages = [
@@ -93,7 +91,7 @@ in
         ]
         ++ lib.optional anyCritical "z /run/secrets/restic/environment 440 root ${group} -"
         ++ lib.mapAttrsToList (name: _: "z ${b2Repository name} 440 root ${group} -") (
-          lib.filterAttrs (_: value: value.critical) cfg
+          lib.filterAttrs (_: toB2) cfg
         )
       )
       ++ lib.concatLists (
@@ -149,7 +147,7 @@ in
                 content = "${config.sops.placeholder."restic/repo"}/${host}.${name}";
               }
             )
-          ) (lib.filterAttrs (_: value: value.critical) cfg);
+          ) (lib.filterAttrs (_: toB2) cfg);
       }
     );
 

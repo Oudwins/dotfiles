@@ -20,6 +20,8 @@ in
     enable = true;
     user = "root";
     healthchecks.enable = true;
+    # Also back up to Backblaze B2.
+    critical = true;
 
     extraConfig = {
       backupPrepareCommand = ''

@@ -1,23 +1,28 @@
-# Vela's RustFS stores the Restic backups of the machines below, which list
-# "vela" in my.restic.rustfsTargets (modules/nixos/core/restic-backup.nix).
-# Each gets a private bucket, restic-<hostname>, and a key that only reaches it.
+# Vela's RustFS stores the Restic backups of every machine in this flake that
+# lists vela's location in my.restic.rustfsTargets
+# (modules/nixos/core/restic-backup.nix). Each gets a private bucket,
+# restic-<hostname>, and a key that only reaches it.
 {
   config,
   configLib,
   lib,
+  outputs,
   ...
 }:
 
 let
-  # networking.hostName of each source machine.
-  sources = [
-    "tubby"
-    "faker"
-    "vela"
-    "iss-dev"
+  inherit (config.my.server) location;
+  # networking.hostName of each machine with Restic jobs that targets this host.
+  sources = lib.pipe outputs.nixosConfigurations [
+    lib.attrValues
+    (lib.filter (
+      host:
+      lib.elem location host.config.my.restic.rustfsTargets && host.config.services.restic.backups != { }
+    ))
+    (map (host: host.config.networking.hostName))
   ];
   bucket = source: "restic-${source}";
-  site = "${config.my.server.location}.${config.my.domain}";
+  site = "${location}.${config.my.domain}";
 in
 {
   # The source machine reads the same key from this shared file.
