@@ -113,6 +113,7 @@ in
       executor = "executor";
       hermes = "hermes";
       llmproxy = "llmproxy";
+      llmSessions = "llm-sessions";
       t3code = "t3";
       artifacts = "artifacts";
       firecrawl = "firecrawl";
