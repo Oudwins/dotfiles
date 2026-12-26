@@ -14,7 +14,6 @@ let
     "tubby"
     "faker"
     "vela"
-    "iss-prod"
     "iss-dev"
   ];
   bucket = source: "restic-${source}";

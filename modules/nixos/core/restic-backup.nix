@@ -2,7 +2,7 @@
 # and critical jobs also to Backblaze B2. restic-backups-<job> prepares the data
 # once on the job's timer, starts one worker per destination
 # (restic-backups-<job>-<destination>) and fails if any of them fails, then runs
-# the cleanup. restic-<job> is the first RustFS target's repository.
+# the cleanup. restic-<job> is the job's first destination.
 {
   config,
   configLib,
@@ -32,6 +32,7 @@ let
   secret = name: config.sops.secrets.${name}.path or "/run/secrets/${name}";
   rustfsEnvironment =
     config.sops.templates."restic-rustfs.env".path or "/run/secrets/restic/rustfs-environment";
+  useRustfs = rustfsTargets != [ ];
   b2Repository =
     name:
     config.sops.templates."restic-repository-${name}".path or "/run/secrets/restic/repository-${name}";
@@ -61,6 +62,10 @@ in
         assertion = lib.allUnique rustfsTargets && !(lib.elem "b2" rustfsTargets);
         message = "my.restic.rustfsTargets must be unique and must not contain b2";
       }
+      {
+        assertion = useRustfs || lib.all (value: value.critical) (lib.attrValues cfg);
+        message = "Without my.restic.rustfsTargets, every backup job must be critical (B2) to go anywhere";
+      }
     ];
 
     environment.systemPackages = [
@@ -71,11 +76,11 @@ in
         }) cfg;
       })
     ]
-    # Restore helpers keep using restic-<job>, which opens the first RustFS target.
+    # Restore helpers keep using restic-<job>, which opens its first destination.
     ++ lib.mapAttrsToList (
-      name: _:
+      name: value:
       pkgs.writeShellScriptBin "restic-${name}" ''
-        exec restic-${worker name (lib.head rustfsTargets)} "$@"
+        exec restic-${worker name (lib.head (destinations value))} "$@"
       ''
     ) cfg;
 
@@ -117,30 +122,34 @@ in
         secrets = {
           "restic/password" = permissions;
           # Shared with the storage hosts, which grant this machine its bucket.
-          "restic/rustfs-secret-key" = permissions // {
-            sopsFile = configLib.secretFile "sops/shared/restic-${host}.yaml";
-          };
+          "restic/rustfs-secret-key" = lib.mkIf useRustfs (
+            permissions
+            // {
+              sopsFile = configLib.secretFile "sops/shared/restic-${host}.yaml";
+            }
+          );
           "restic/repo" = lib.mkIf anyCritical permissions;
           "restic/environment" = lib.mkIf anyCritical permissions;
           "healthchecks-ping-key" = lib.mkIf healthchecksEnable permissions;
         };
-        templates = {
-          "restic-rustfs.env" = permissions // {
-            content = ''
-              AWS_ACCESS_KEY_ID=restic-${host}
-              AWS_SECRET_ACCESS_KEY=${config.sops.placeholder."restic/rustfs-secret-key"}
-            '';
-          };
-        }
-        // lib.mapAttrs' (
-          name: _:
-          lib.nameValuePair "restic-repository-${name}" (
-            permissions
-            // {
-              content = "${config.sops.placeholder."restic/repo"}/${host}.${name}";
-            }
-          )
-        ) (lib.filterAttrs (_: value: value.critical) cfg);
+        templates =
+          lib.optionalAttrs useRustfs {
+            "restic-rustfs.env" = permissions // {
+              content = ''
+                AWS_ACCESS_KEY_ID=restic-${host}
+                AWS_SECRET_ACCESS_KEY=${config.sops.placeholder."restic/rustfs-secret-key"}
+              '';
+            };
+          }
+          // lib.mapAttrs' (
+            name: _:
+            lib.nameValuePair "restic-repository-${name}" (
+              permissions
+              // {
+                content = "${config.sops.placeholder."restic/repo"}/${host}.${name}";
+              }
+            )
+          ) (lib.filterAttrs (_: value: value.critical) cfg);
       }
     );
 
