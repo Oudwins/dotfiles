@@ -242,6 +242,16 @@ in
     };
   };
 
+  # Shut down cleanly on a power cut before the battery runs flat.
+  services.upower = {
+    enable = true;
+    criticalPowerAction = "PowerOff";
+    percentageCritical = 10;
+    percentageAction = 5;
+  };
+  # UPower is D-Bus activated, so start it at boot or nothing watches the battery.
+  systemd.services.upower.wantedBy = [ "multi-user.target" ];
+
   # SET UP SSH
   services.openssh = {
     enable = true;
