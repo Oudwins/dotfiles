@@ -142,6 +142,17 @@ in
     "consoleblank=10"
   ];
 
+  # nouveau hangs boot probing the unused GeForce 940MX (PRIVRING MMIO faults);
+  # video goes through the Intel iGPU, so keep the NVIDIA card driverless.
+  boot.blacklistedKernelModules = [ "nouveau" ];
+  # Without a driver the card stays powered on; let runtime PM switch it off.
+  # Its HDMI audio function fails to probe once the card is off and then pins
+  # it awake, so drop that function too.
+  services.udev.extraRules = ''
+    ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x030200", ATTR{power/control}="auto"
+    ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x040300", ATTR{remove}="1"
+  '';
+
   # Run startup, turn off screen. This can fail with "(code=exited, status=203/EXEC)"
   # doesn't work
   # systemd.services.turn-off-screen = {
