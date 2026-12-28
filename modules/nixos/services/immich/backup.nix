@@ -4,22 +4,27 @@
   lib,
   ...
 }:
+# For more info see restic-backup.nix
+# ! Restore: sudo backups restore immich --apply
 let
-  # ai generated. Review first
   serviceName = "immich";
   immichCfg = config.services.immich;
-  immichUser = immichCfg.user;
   mediaLocation = immichCfg.mediaLocation;
+  dbName = immichCfg.database.name;
+  pgSuperUser = config.services.postgresql.superUser;
+  pgBin = lib.getExe' config.services.postgresql.package;
   backupDir = "${config.my.services.baseDataDir}/${serviceName}-restic-backups";
-  dbDumpFile = "${backupDir}/db.dump";
-  dbConnectionString =
-    if lib.hasPrefix "/" immichCfg.database.host then
-      "postgresql:///${immichCfg.database.name}?host=${immichCfg.database.host}"
-    else
-      "postgresql://${immichCfg.database.user}@${immichCfg.database.host}:${toString immichCfg.database.port}/${immichCfg.database.name}";
+  dbDumpFile = "${backupDir}/db.sql";
+  # Regenerable by Immich's jobs. The server refuses to start without the
+  # .immich marker in each of these folders, so keep that.
+  generatedFolders = [
+    "thumbs"
+    "encoded-video"
+    "backups"
+  ];
 in
 {
-  systemd.tmpfiles.rules = [ "d ${backupDir} 770 root ${immichCfg.group} -" ];
+  systemd.tmpfiles.rules = [ "d ${backupDir} 700 root root -" ];
 
   my.resticBackup.${serviceName} = {
     enable = true;
@@ -27,26 +32,12 @@ in
     healthchecks.enable = true;
 
     extraConfig = {
+      # Same dump as Immich's own database backups (plain SQL, --clean --if-exists),
+      # left uncompressed so restic deduplicates it between snapshots
       backupPrepareCommand = ''
         set -euo pipefail
-
-        install -d -m 770 -o root -g ${immichCfg.group} ${backupDir}
-        rm -f ${dbDumpFile}
-      ''
-      + lib.optionalString (immichCfg.secretsFile != null) ''
-        set -a
-        . ${immichCfg.secretsFile}
-        set +a
-        if [ -n "''${DB_PASSWORD:-}" ]; then
-          export PGPASSWORD="$DB_PASSWORD"
-        fi
-      ''
-      + ''
-        ${pkgs.util-linux}/bin/runuser -u ${immichUser} -- \
-          ${lib.getExe' config.services.postgresql.package "pg_dump"} \
-            --dbname=${lib.escapeShellArg dbConnectionString} \
-            --format=custom \
-            --file=${lib.escapeShellArg dbDumpFile}
+        ${pkgs.util-linux}/bin/runuser -u ${pgSuperUser} -- \
+          ${pgBin "pg_dump"} --clean --if-exists ${dbName} > ${dbDumpFile}
       '';
 
       paths = [
@@ -54,45 +45,42 @@ in
         backupDir
       ];
 
-      exclude = [
-        "${mediaLocation}/backups"
-        "${mediaLocation}/thumbs"
-        "${mediaLocation}/encoded-video"
+      exclude = lib.concatMap (folder: [
+        "${mediaLocation}/${folder}/*"
+        "!${mediaLocation}/${folder}/.immich"
+      ]) generatedFolders;
+    };
+
+    # Replaces the live data with the restored snapshot in $1, following Immich's
+    # command line restore: a fresh database, replayed in one transaction.
+    # Afterwards run the "missing" thumbnail and transcode jobs in the admin UI.
+    restoreApplication = pkgs.writeShellApplication {
+      name = "restore-immich";
+      runtimeInputs = with pkgs; [
+        gnused
+        rsync
+        systemd
+        util-linux
       ];
+      text = ''
+        snapshot=$1
+        as_postgres() { runuser -u ${pgSuperUser} -- "$@"; }
+
+        systemctl stop immich-server immich-machine-learning
+        # Keep the live thumbnails and videos, which the snapshot doesn't have.
+        rsync -a --delete ${
+          lib.concatMapStringsSep " " (
+            folder: "--include=/${folder}/.immich --exclude=/${folder}/*"
+          ) generatedFolders
+        } "$snapshot${mediaLocation}/" ${mediaLocation}/
+
+        as_postgres ${pgBin "dropdb"} --force --if-exists ${dbName}
+        as_postgres ${pgBin "createdb"} --owner ${immichCfg.database.user} ${dbName}
+        sed "s/SELECT pg_catalog.set_config('search_path', ''', false);/SELECT pg_catalog.set_config('search_path', 'public, pg_catalog', true);/g" \
+          "$snapshot${dbDumpFile}" \
+          | as_postgres ${pgBin "psql"} --dbname ${dbName} --single-transaction --set ON_ERROR_STOP=on --quiet
+        systemctl start immich-server immich-machine-learning
+      '';
     };
   };
-
-  environment.systemPackages = [
-    (pkgs.writeShellApplication {
-      name = "${serviceName}-restore";
-      text = ''
-        set -euo pipefail
-
-        sudo systemctl stop immich-server || true
-        sudo systemctl stop immich-machine-learning || true
-
-        sudo restic-${serviceName} restore --target / latest
-      ''
-      + lib.optionalString (immichCfg.secretsFile != null) ''
-        set -a
-        . ${immichCfg.secretsFile}
-        set +a
-        if [ -n "''${DB_PASSWORD:-}" ]; then
-          export PGPASSWORD="$DB_PASSWORD"
-        fi
-      ''
-      + ''
-        sudo ${pkgs.util-linux}/bin/runuser -u ${immichUser} -- \
-          ${lib.getExe' config.services.postgresql.package "pg_restore"} \
-            --clean \
-            --if-exists \
-            --single-transaction \
-            --dbname=${lib.escapeShellArg dbConnectionString} \
-            ${lib.escapeShellArg dbDumpFile}
-
-        sudo systemctl start immich-server
-        sudo systemctl start immich-machine-learning || true
-      '';
-    })
-  ];
 }
