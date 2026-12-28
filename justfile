@@ -50,6 +50,11 @@ help:
       just dns check           check public DNS: those records, and every domain's
                                SPF and DMARC, including hand-edited ones
 
+    Tailnet ACLs (docs/tailscale.md)
+      just tailnet             diff infra/tailscale/policy.hujson against the tailnet's
+                               policy and, if it differs, validate it (runs its tests)
+      just tailnet push        apply it
+
     Inputs
       just update              update every flake input
       just update <input>...   update only those inputs (e.g. nixpkgs secrets)
@@ -177,6 +182,46 @@ dns action="preview":
       export CLOUDFLARE_API_TOKEN
     fi
     nix run "{{repo}}#mail-dns" -- "{{action}}" "$spec"
+
+# Tailnet ACL policy in infra/tailscale/policy.hujson: preview or push (see docs/tailscale.md)
+tailnet action="preview":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [[ {{action}} == preview || {{action}} == push ]] || { echo "usage: just tailnet [preview|push]" >&2; exit 1; }
+    policy="{{repo}}/infra/tailscale/policy.hujson"
+    api=https://api.tailscale.com/api/v2
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    # curl reads credentials from a config file so they never appear in argv.
+    nix develop "{{secrets_dir}}" -c sops --decrypt --extract '["tailscale-acl"]' --output-type json \
+      "{{secrets_dir}}/sops/users/tmx.yaml" \
+      | jq -r '"data = \"client_id=\(.["oauth-client-id"])\"\ndata = \"client_secret=\(.["oauth-client-secret"])\""' \
+      > "$tmp/oauth"
+    token=$(curl -fsS -K "$tmp/oauth" "$api/oauth/token" | jq -r .access_token)
+    printf 'header = "Authorization: Bearer %s"\n' "$token" > "$tmp/auth"
+    acl() { curl -fsS -K "$tmp/auth" "$@"; }
+
+    acl "$api/tailnet/-/acl" > "$tmp/current.hujson"
+    if diff -u --label tailnet --label "$policy" "$tmp/current.hujson" "$policy"; then
+      echo "The tailnet already has this policy."
+      exit 0
+    fi
+    # Validation also runs the policy's tests. An invalid policy gets a 400
+    # whose body explains it.
+    curl -sS --fail-with-body -K "$tmp/auth" -H "Content-Type: application/hujson" \
+      --data-binary @"$policy" "$api/tailnet/-/acl/validate" > "$tmp/validate" \
+      || { cat "$tmp/validate" >&2; exit 1; }
+    message=$(jq -r '.message // empty' "$tmp/validate")
+    if [[ $message ]]; then
+      jq . "$tmp/validate" >&2
+      exit 1
+    fi
+    if [[ {{action}} == push ]]; then
+      acl -H "Content-Type: application/hujson" --data-binary @"$policy" "$api/tailnet/-/acl" > /dev/null
+      echo "Pushed the policy."
+    else
+      echo "Valid. Run \`just tailnet push\` to apply it."
+    fi
 
 # Update flake inputs (all, or the ones given)
 update *inputs:

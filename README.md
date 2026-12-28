@@ -99,5 +99,6 @@ files before building.
 - [Agent commands and skills](docs/agent-skills.md)
 - [Agent Vault, agent service routing and Executor](docs/agent-vault.md)
 - [CLIProxyAPI](docs/cli-proxy-api.md)
+- [Tailnet ACLs and settings](docs/tailscale.md)
 - [Servers](docs/servers/README.md), [encrypted servers](docs/servers/encrypted-servers.md), [dependency updates](docs/servers/dependency-updates.md)
 - [Notes](docs/notes.md)
