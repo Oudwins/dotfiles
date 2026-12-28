@@ -41,7 +41,7 @@ let
         healthchecks-ping-key: unused
         EOF
             sops encrypt --age "$(age-keygen -y $out/key.txt)" secrets.yaml > $out/secrets.yaml
-            openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=backups.vela.test \
+            openssl req -x509 -newkey rsa:2048 -nodes -days 36500 -subj /CN=backups.vela.test \
               -addext subjectAltName=DNS:backups.vela.test -keyout $out/tls.key -out $out/tls.crt 2>/dev/null
       '';
 in
@@ -165,7 +165,7 @@ pkgs.testers.runNixOSTest {
 
     # This machine's key reaches only its own bucket, and only through the tailnet.
     machine.succeed("restic-vaultwarden snapshots | grep bitwarden_rs")
-    machine.fail("restic-vaultwarden-vela -r s3:https://backups.vela.test/restic-tubby/vaultwarden snapshots")
+    machine.fail("restic-vaultwarden-vela -r s3:https://backups.vela.test/restic-tubby/probe init")
     machine.succeed("curl -s https://backups.vela.test/restic-vela/ | grep -q '<Error>'")
     machine.succeed("curl -s --resolve backups.vela.test:443:127.0.0.1 https://backups.vela.test/restic-vela/ | grep -q '<center>nginx'")
 
@@ -195,5 +195,13 @@ pkgs.testers.runNixOSTest {
     machine.succeed(f"sqlite3 {db} 'SELECT value FROM marker' | grep -x 1")
     machine.succeed("for old in /var/lib/bitwarden_rs/recovery.*/previous.sqlite3; do sqlite3 $old 'SELECT value FROM marker' | grep -x 2 || exit 1; done")
     machine.succeed("curl -fsS http://127.0.0.1:10000/alive")
+
+    # Stopping a job mid-upload stops its workers too, before any cleanup.
+    # Without the tailnet address, the vela worker keeps retrying.
+    machine.succeed("ip addr del 100.100.1.1/32 dev lo")
+    machine.succeed("systemctl start --no-block restic-backups-vaultwarden")
+    machine.wait_until_succeeds("systemctl show -P ActiveState restic-backups-vaultwarden-vela | grep -x activating")
+    machine.succeed("systemctl stop restic-backups-vaultwarden")
+    machine.succeed("systemctl show -P ActiveState restic-backups-vaultwarden-vela | grep -Ex 'inactive|failed'")
   '';
 }

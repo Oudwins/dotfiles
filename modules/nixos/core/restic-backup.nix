@@ -218,6 +218,12 @@ in
             ExecStart = "+${pkgs.systemd}/bin/systemctl start ${
               lib.concatMapStringsSep " " (workerUnit name) (destinations value)
             }";
+            # A stopped job stops its workers before any cleanup runs.
+            ExecStopPost = lib.mkBefore [
+              "+${pkgs.systemd}/bin/systemctl stop ${
+                lib.concatMapStringsSep " " (workerUnit name) (destinations value)
+              }"
+            ];
             LoadCredential = lib.mkIf (value.loadCredentials != [ ]) value.loadCredentials;
           };
           onSuccess = lib.mkIf (value.cleanupCommand != null) [ "restic-backups-${name}-cleanup.service" ];
