@@ -50,10 +50,10 @@ help:
       just dns check           check public DNS: those records, and every domain's
                                SPF and DMARC, including hand-edited ones
 
-    Tailnet ACLs (docs/tailscale.md)
-      just tailnet             diff infra/tailscale/policy.hujson against the tailnet's
-                               policy and, if it differs, validate it (runs its tests)
-      just tailnet push        apply it
+    Tailnet (docs/tailscale.md)
+      just tailnet             diff infra/tailscale/ (ACL policy and DNS) against the
+                               tailnet, validating a changed policy (runs its tests)
+      just tailnet push        apply what differs
 
     Inputs
       just update              update every flake input
@@ -183,12 +183,15 @@ dns action="preview":
     fi
     nix run "{{repo}}#mail-dns" -- "{{action}}" "$spec"
 
-# Tailnet ACL policy in infra/tailscale/policy.hujson: preview or push (see docs/tailscale.md)
+# Tailnet ACL policy and DNS in infra/tailscale/: preview or push (see docs/tailscale.md)
 tailnet action="preview":
     #!/usr/bin/env bash
     set -euo pipefail
     [[ {{action}} == preview || {{action}} == push ]] || { echo "usage: just tailnet [preview|push]" >&2; exit 1; }
     policy="{{repo}}/infra/tailscale/policy.hujson"
+    dns="{{repo}}/infra/tailscale/dns.json"
+    # Parsed up front: a jq failure inside the loops below wouldn't stop the recipe.
+    dns_keys=$(jq -er 'keys[]' "$dns")
     api=https://api.tailscale.com/api/v2
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
@@ -199,28 +202,54 @@ tailnet action="preview":
       > "$tmp/oauth"
     token=$(curl -fsS -K "$tmp/oauth" "$api/oauth/token" | jq -r .access_token)
     printf 'header = "Authorization: Bearer %s"\n' "$token" > "$tmp/auth"
-    acl() { curl -fsS -K "$tmp/auth" "$@"; }
+    ts() { curl -fsS -K "$tmp/auth" "$@"; }
 
-    acl "$api/tailnet/-/acl" > "$tmp/current.hujson"
-    if diff -u --label tailnet --label "$policy" "$tmp/current.hujson" "$policy"; then
-      echo "The tailnet already has this policy."
+    ts "$api/tailnet/-/acl" > "$tmp/current.hujson"
+    policy_changed=false
+    if ! diff -u --label tailnet --label "$policy" "$tmp/current.hujson" "$policy"; then
+      policy_changed=true
+      # Validation also runs the policy's tests. An invalid policy gets a 400
+      # whose body explains it.
+      curl -sS --fail-with-body -K "$tmp/auth" -H "Content-Type: application/hujson" \
+        --data-binary @"$policy" "$api/tailnet/-/acl/validate" > "$tmp/validate" \
+        || { cat "$tmp/validate" >&2; exit 1; }
+      message=$(jq -r '.message // empty' "$tmp/validate")
+      if [[ $message ]]; then
+        jq . "$tmp/validate" >&2
+        exit 1
+      fi
+      echo "The policy is valid."
+    fi
+
+    # dns.json holds each DNS endpoint's body, keyed by the endpoint's path.
+    for key in $dns_keys; do
+      ts "$api/tailnet/-/dns/$key" | jq --arg key "$key" '{($key): .}'
+    done | jq -s add > "$tmp/current-dns.json"
+    dns_changed=false
+    diff -u --label tailnet --label "$dns" <(jq -S . "$tmp/current-dns.json") <(jq -S . "$dns") \
+      || dns_changed=true
+
+    if [[ $policy_changed == false && $dns_changed == false ]]; then
+      echo "The tailnet already matches infra/tailscale."
       exit 0
     fi
-    # Validation also runs the policy's tests. An invalid policy gets a 400
-    # whose body explains it.
-    curl -sS --fail-with-body -K "$tmp/auth" -H "Content-Type: application/hujson" \
-      --data-binary @"$policy" "$api/tailnet/-/acl/validate" > "$tmp/validate" \
-      || { cat "$tmp/validate" >&2; exit 1; }
-    message=$(jq -r '.message // empty' "$tmp/validate")
-    if [[ $message ]]; then
-      jq . "$tmp/validate" >&2
-      exit 1
+    if [[ {{action}} == preview ]]; then
+      echo "Run \`just tailnet push\` to apply it."
+      exit 0
     fi
-    if [[ {{action}} == push ]]; then
-      acl -H "Content-Type: application/hujson" --data-binary @"$policy" "$api/tailnet/-/acl" > /dev/null
+    if [[ $policy_changed == true ]]; then
+      ts -H "Content-Type: application/hujson" --data-binary @"$policy" "$api/tailnet/-/acl" > /dev/null
       echo "Pushed the policy."
-    else
-      echo "Valid. Run \`just tailnet push\` to apply it."
+    fi
+    if [[ $dns_changed == true ]]; then
+      for key in $dns_keys; do
+        # PUT replaces every split DNS route; the other endpoints only take POST.
+        method=POST
+        [[ $key == split-dns ]] && method=PUT
+        jq --arg key "$key" '.[$key]' "$dns" \
+          | ts -X "$method" -H "Content-Type: application/json" --data-binary @- "$api/tailnet/-/dns/$key" > /dev/null
+      done
+      echo "Pushed DNS."
     fi
 
 # Update flake inputs (all, or the ones given)

@@ -85,6 +85,12 @@
 		"tag:idp":      ["autogroup:admin"],
 	},
 
+	// Every advertised exit node is approved: NixOS hosts advertise one only
+	// with my.tailscale.exitNode.enable.
+	"autoApprovers": {
+		"exitNode": ["autogroup:member", "tag:personal"],
+	},
+
 	"grants": [
 		// All devices can communicate with all other devices
 		{

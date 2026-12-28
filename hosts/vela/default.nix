@@ -145,6 +145,7 @@
   my.matrix.whatsapp.userId = "@tmx:${config.my.matrix.domain}";
   my.matrix.whatsapp.senderLocalpart = "eDfImKwIBgZB35A1KVuWJhCdJlMltcI9";
   my.server.location = "vela";
+  my.tailscale.exitNode.enable = true;
   my.server.security.level = "intranet";
   networking.hostName = "vela";
   time.timeZone = "Europe/Madrid";

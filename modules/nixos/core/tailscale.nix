@@ -19,10 +19,9 @@ in
       default = config.networking.hostName;
     };
     ssh.enable = lib.mkEnableOption "";
-    exitNode.enable = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
-    };
+    # Advertised exit nodes are approved by the policy's autoApprovers
+    # (infra/tailscale/policy.hujson), so this decides which hosts are ones.
+    exitNode.enable = lib.mkEnableOption "advertising this host as an exit node";
     serve = lib.mkOption {
       type = lib.types.nullOr lib.types.nonEmptyStr;
       default = null;

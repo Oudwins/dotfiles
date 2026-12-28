@@ -103,6 +103,7 @@ in
 
   # SERVER OPTIONS
   my.server.location = "t";
+  my.tailscale.exitNode.enable = true;
 
   sops.secrets."wifi-control/digi/username" = wifiControlSecret;
   sops.secrets."wifi-control/digi/password" = wifiControlSecret;
