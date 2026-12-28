@@ -267,8 +267,7 @@ repository. Locations are the job's destinations: its RustFS targets, plus
 
 `sudo backups restore vaultwarden --apply` replaces the old
 `vaultwarden-restore` command. Select a snapshot and type the service name to
-confirm. This is the only live application action currently offered by the menu.
-It restores the SQLite database only. The dump excludes signing keys, attachments
+confirm. It restores the SQLite database only. The dump excludes signing keys, attachments
 and Sends.
 
 Recovery checks the staged dump before stopping the service, saves the previous
@@ -276,6 +275,13 @@ database under `/var/lib/bitwarden_rs/recovery.*/previous.sqlite3`, and rolls
 back if startup or the health check fails. Keep the printed rollback path until
 you've verified the vault. A concurrent backup or recovery will fail while the
 database is being replaced.
+
+### FreshRSS recovery
+
+`sudo backups restore freshrss --apply` replaces all of `/var/lib/freshrss`
+(except `cache/`) and `/var/lib/full-text-rss` with the snapshot. It stops
+FreshRSS, its feed updater and the full-text-rss container only after the
+snapshot is staged, and starts them again afterwards. There is no rollback.
 
 ## TODO
 

@@ -38,30 +38,27 @@ in
         fullTextRssDir
       ];
     };
-  };
-
-  environment.systemPackages = [
-    (pkgs.writeShellApplication {
-      name = "${serviceName}-restore";
-      runtimeInputs = [ pkgs.rsync ];
+    # `sudo backups restore freshrss --apply` stages the snapshot, then runs this
+    # with the staging dir.
+    restoreApplication = pkgs.writeShellApplication {
+      name = "restore-freshrss";
+      runtimeInputs = with pkgs; [
+        coreutils
+        rsync
+        systemd
+      ];
       text = ''
-        set -euo pipefail
+        staged="$1${backupDir}"
+        test -d "$staged" -a -d "$1${fullTextRssDir}"
 
-        # Restore into an empty dir first so nothing stale in ${backupDir}
-        # leaks into the live data, and the services stay up if this fails.
-        tmp=$(sudo mktemp -d)
-        trap 'sudo rm -rf "$tmp"' EXIT
-        sudo restic-${serviceName} restore --target "$tmp" latest
-        sudo test -d "$tmp${backupDir}" -a -d "$tmp${fullTextRssDir}"
-
-        sudo systemctl stop ${units} freshrss-updater.service ${fullTextRssUnit}
+        systemctl stop ${units} freshrss-updater.service ${fullTextRssUnit}
         # --chown: the freshrss uid can differ on a rebuilt host
-        sudo rsync ${rsyncFlags} --chown=${user}:${group} "$tmp${backupDir}/" ${dataDir}/
-        sudo rsync -a --delete "$tmp${fullTextRssDir}/" ${fullTextRssDir}/
+        rsync ${rsyncFlags} --chown=${user}:${group} "$staged/" ${dataDir}/
+        rsync -a --delete "$1${fullTextRssDir}/" ${fullTextRssDir}/
         # cache/ isn't backed up and FreshRSS won't recreate the directory itself
-        sudo test -d ${dataDir}/cache || sudo install -d -m 0770 -o ${user} -g ${group} ${dataDir}/cache
-        sudo systemctl start ${units} ${fullTextRssUnit}
+        test -d ${dataDir}/cache || install -d -m 0770 -o ${user} -g ${group} ${dataDir}/cache
+        systemctl start ${units} ${fullTextRssUnit}
       '';
-    })
-  ];
+    };
+  };
 }
