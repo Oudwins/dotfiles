@@ -19,6 +19,8 @@ let
 in
 {
   systemd.tmpfiles.rules = [ "d ${backupDir} 700 root root -" ];
+  # A missed backup catching up at boot must not copy a half-configured install.
+  systemd.services."restic-backups-${serviceName}".after = [ "freshrss-config.service" ];
 
   my.resticBackup.${serviceName} = {
     enable = true;
@@ -49,7 +51,7 @@ in
       ];
       text = ''
         staged="$1${backupDir}"
-        test -d "$staged" -a -d "$1${fullTextRssDir}"
+        test -s "$staged/config.php" -a -d "$1${fullTextRssDir}"
 
         systemctl stop ${units} freshrss-updater.service ${fullTextRssUnit}
         # --chown: the freshrss uid can differ on a rebuilt host
