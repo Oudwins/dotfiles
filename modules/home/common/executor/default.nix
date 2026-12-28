@@ -639,7 +639,7 @@ let
       }
 
       # Secret-header connections are recreated the same way when any of
-      # their files change.
+      # their header values change.
       sync_header_connections() {
         local server="$1" slug connection name connection_url hash_file hash values header file
         slug="$(jq --raw-output .slug <<<"$server")"
@@ -976,7 +976,7 @@ in
               && server.secretHeaders != [ ]
               && lib.attrNames server.connections.${name} == lib.sort lib.lessThan server.secretHeaders
             ) (lib.attrNames server.connections);
-            message = "services.executor.mcpServers.${slug}.connections: each name must be a slug and set a file for every secretHeaders name";
+            message = "services.executor.mcpServers.${slug}.connections: each name must be a slug and set a file for every secretHeaders name, and secretHeaders must not be empty";
           }
           {
             assertion = (server.authentication == "bearer") == (server.tokenFile != null);
