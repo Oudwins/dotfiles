@@ -34,6 +34,8 @@ in
         systemctl stop ${units} freshrss-updater.service
         trap 'systemctl start ${units}' EXIT
         ${pkgs.rsync}/bin/rsync ${rsyncFlags} ${dataDir}/ ${backupDir}/
+        # Don't snapshot an install the restore would refuse.
+        test -s ${backupDir}/config.php
       '';
       paths = [
         backupDir
