@@ -34,7 +34,10 @@ let
   };
 in
 {
-  imports = [ (configLib.relativeToRoot "modules/nixos/services/containers") ];
+  imports = [
+    (configLib.relativeToRoot "modules/nixos/services/containers")
+    ./backup.nix
+  ];
 
   options.services.honcho = {
     enable = lib.mkEnableOption "self-hosted Honcho memory server";
