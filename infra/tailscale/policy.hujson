@@ -77,6 +77,11 @@
 		},
 	],
 
+	// Reserved under Machines → Edit Tailscale IP.
+	"hosts": {
+		"vela": "100.110.88.81",
+	},
+
 	"tagOwners": {
 		// cloud vms
 		"tag:cloud": ["autogroup:admin"],
@@ -115,14 +120,20 @@
 			"dst": ["tag:idp"],
 			"ip":  ["*"],
 		},
+		// Restic backups to RustFS on vela (hosts/vela/backups.nix)
+		{
+			"src": ["tag:personal"],
+			"dst": ["vela"],
+			"ip":  ["tcp:443"],
+		},
 	],
 
 	// Test access rules every time they're saved.
-	// "tests": [
-	//   {
-	//       "src": "alice@example.com",
-	//       "accept": ["tag:example"],
-	//       "deny": ["100.101.102.103:443"],
-	//   },
-	// ],
+	"tests": [
+		{
+			"src":    "tag:personal",
+			"accept": ["vela:443"],
+			"deny":   ["vela:22"],
+		},
+	],
 }
