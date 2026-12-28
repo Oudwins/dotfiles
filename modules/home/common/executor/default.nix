@@ -641,22 +641,21 @@ let
       # Secret-header connections are recreated the same way when any of
       # their files change.
       sync_header_connections() {
-        local server="$1" slug connection name connection_url hash_file hash values header file files
+        local server="$1" slug connection name connection_url hash_file hash values header file
         slug="$(jq --raw-output .slug <<<"$server")"
         while IFS= read -r connection; do
           name="$(jq --raw-output .name <<<"$connection")"
           connection_url="$api_base/api/connections/org/$slug/$name"
           hash_file="$data_dir/managed-connections/$slug/$name"
-          mapfile -t files < <(jq --raw-output '.files[]' <<<"$connection")
-          hash="$(cat "''${files[@]}" | sha256sum | cut -d ' ' -f 1)"
+          values='{}'
+          while IFS=$'\t' read -r header file; do
+            values="$(jq --compact-output --arg header "$header" --rawfile value "$file" \
+              '. + { ($header): ($value | rtrimstr("\n")) }' <<<"$values")"
+          done < <(jq --raw-output '.files | to_entries[] | "\(.key)\t\(.value)"' <<<"$connection")
+          hash="$(sha256sum <<<"$values" | cut -d ' ' -f 1)"
           if [[ "$(cat "$hash_file" 2>/dev/null)" != "$hash" ]] \
             || ! request "$connection_url" >/dev/null 2>&1; then
             request --request DELETE "$connection_url" >/dev/null 2>&1 || true
-            values='{}'
-            while IFS=$'\t' read -r header file; do
-              values="$(jq --compact-output --arg header "$header" --rawfile value "$file" \
-                '. + { ($header): ($value | rtrimstr("\n")) }' <<<"$values")"
-            done < <(jq --raw-output '.files | to_entries[] | "\(.key)\t\(.value)"' <<<"$connection")
             jq --compact-output --arg slug "$slug" --arg name "$name" \
               '{ owner: "org", name: $name, integration: $slug, template: "headers", values: . }' \
               <<<"$values" \
@@ -974,6 +973,7 @@ in
             assertion = lib.all (
               name:
               builtins.match "[a-zA-Z0-9_-]+" name != null
+              && server.secretHeaders != [ ]
               && lib.attrNames server.connections.${name} == lib.sort lib.lessThan server.secretHeaders
             ) (lib.attrNames server.connections);
             message = "services.executor.mcpServers.${slug}.connections: each name must be a slug and set a file for every secretHeaders name";
