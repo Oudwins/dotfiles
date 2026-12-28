@@ -69,11 +69,21 @@
       server = "https://${config.my.services.vaultwarden.subdomain}.t.${config.my.domain}";
       environmentFile = config.sops.secrets."bitwarden/env_file".path;
     };
+    caldav = {
+      enable = true;
+      accounts.personal = {
+        url = "https://${config.my.services.nextcloud.subdomain}.t.${config.my.domain}/remote.php/dav";
+        usernameFile = config.sops.secrets."caldav/personal/username".path;
+        passwordFile = config.sops.secrets."caldav/personal/password".path;
+      };
+    };
   };
   sops.secrets."executor/token".owner = "executor";
   sops.secrets."himalaya/password".owner = "executor";
   sops.secrets."bitwarden/env_file".owner = "executor";
   sops.secrets."elevenlabs/api_key".owner = "executor";
+  sops.secrets."caldav/personal/username".owner = "executor";
+  sops.secrets."caldav/personal/password".owner = "executor";
   home-manager.users.executor.services.executor.openapiSpecs.elevenlabs = {
     name = "ElevenLabs API";
     spec = "https://api.elevenlabs.io/openapi.json";

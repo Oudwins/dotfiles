@@ -22,6 +22,7 @@ in
     (configLib.relativeToRoot "modules/nixos/services/nginx")
     ./himalaya.nix
     ./bitwarden.nix
+    ./caldav.nix
   ];
 
   options.services.executor = {
