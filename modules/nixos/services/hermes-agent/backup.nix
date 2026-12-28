@@ -125,7 +125,7 @@ in
         cd "$snapshot${sqliteDir}"
         find . -type f -print0 | while IFS= read -r -d "" db; do
           db=''${db#./}
-          runuser -u ${cfg.user} -- rm -f "${hermesHome}/$db-wal" "${hermesHome}/$db-shm" "${hermesHome}/$db-journal"
+          runuser -u ${cfg.user} -- rm -f "${hermesHome}/$db" "${hermesHome}/$db-wal" "${hermesHome}/$db-shm" "${hermesHome}/$db-journal"
           runuser -u ${cfg.user} -- mkdir -p "$(dirname "${hermesHome}/$db")"
           runuser -u ${cfg.user} -- tee "${hermesHome}/$db" > /dev/null < "$db"
         done
