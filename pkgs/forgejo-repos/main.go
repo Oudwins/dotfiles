@@ -157,6 +157,10 @@ func migrateRepo(forgejo api, name string, body map[string]any) error {
 
 func reconcile(forgejo api, name string, r repo, mayCreateEmpty bool) error {
 	owner, repoName, _ := strings.Cut(name, "/")
+	// Forgejo collapses "a//b" to "a/b", another repo.
+	if owner == "" || repoName == "" || strings.Contains(repoName, "/") {
+		return errors.New(`not "owner/name"`)
+	}
 	exists, err := forgejo.exists("/repos/" + name)
 	if err != nil {
 		return err
