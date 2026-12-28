@@ -89,6 +89,9 @@ in
         "${hermesHome}/gateway.sock"
         "${hermesHome}/gateway_state.json"
         "${hermesHome}/processes.json"
+        # Describes the container that exists now. A restored older copy makes
+        # Hermes recreate the container, losing what is installed in it.
+        "${cfg.stateDir}/.container-identity"
         # Downloaded tools and package caches.
         "${cfg.stateDir}/home/.agent-browser/browsers"
         "${cfg.stateDir}/home/.cache"
@@ -118,12 +121,13 @@ in
         chown -R ${cfg.user}:${cfg.group} ${cfg.stateDir}
 
         # Put the database copies in place of the live files, as the hermes
-        # user, who can read them through stdin.
+        # user. It can't open the staged files, so tee reads them from stdin.
         cd "$snapshot${sqliteDir}"
         find . -type f -print0 | while IFS= read -r -d "" db; do
           db=''${db#./}
           runuser -u ${cfg.user} -- rm -f "${hermesHome}/$db-wal" "${hermesHome}/$db-shm" "${hermesHome}/$db-journal"
-          runuser -u ${cfg.user} -- install -D -m 660 /dev/stdin "${hermesHome}/$db" < "$db"
+          runuser -u ${cfg.user} -- mkdir -p "$(dirname "${hermesHome}/$db")"
+          runuser -u ${cfg.user} -- tee "${hermesHome}/$db" > /dev/null < "$db"
         done
 
         # The restored config.yaml and plugin links are from an older system;
