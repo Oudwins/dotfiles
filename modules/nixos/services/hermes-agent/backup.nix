@@ -96,39 +96,40 @@ in
         "${cfg.workingDirectory}/.uv_cache"
       ];
     };
-  };
-
-  # sudo hermes-agent-restore
-  environment.systemPackages = [
-    (pkgs.writeShellApplication {
-      name = "hermes-agent-restore";
+    # sudo backups restore hermes-agent --apply
+    restoreApplication = pkgs.writeShellApplication {
+      name = "restore-hermes-agent";
       runtimeInputs = [
         pkgs.findutils
+        pkgs.rsync
+        pkgs.systemd
         pkgs.util-linux
       ];
       text = ''
+        snapshot="$1"
+        test -d "$snapshot${cfg.stateDir}"
         systemctl stop hermes-agent.service
         trap 'systemctl start hermes-agent.service' EXIT
-        # Copies from a later backup must not be applied over this snapshot.
-        rm -rf ${sqliteDir}
-        restic-hermes-agent restore latest --target /
+        # The agent can write to this tree. Unlike cp, rsync replaces a link
+        # where the snapshot has a directory or file instead of writing through it.
+        rsync -a "$snapshot${cfg.stateDir}/" ${cfg.stateDir}/
         # Restic restores the numeric owner, and a rebuilt host can give the
         # hermes user another UID.
-        chown -R ${cfg.user}:${cfg.group} ${cfg.stateDir} ${backupDir}
+        chown -R ${cfg.user}:${cfg.group} ${cfg.stateDir}
 
         # Put the database copies in place of the live files, as the hermes
-        # user, since the agent can write to the tree they go into.
-        cd ${sqliteDir}
+        # user, who can read them through stdin.
+        cd "$snapshot${sqliteDir}"
         find . -type f -print0 | while IFS= read -r -d "" db; do
           db=''${db#./}
           runuser -u ${cfg.user} -- rm -f "${hermesHome}/$db-wal" "${hermesHome}/$db-shm" "${hermesHome}/$db-journal"
-          runuser -u ${cfg.user} -- install -D -m 660 "$db" "${hermesHome}/$db"
+          runuser -u ${cfg.user} -- install -D -m 660 /dev/stdin "${hermesHome}/$db" < "$db"
         done
 
         # The restored config.yaml and plugin links are from an older system;
         # activation merges in the current settings and relinks the plugins.
         /run/current-system/activate
       '';
-    })
-  ];
+    };
+  };
 }

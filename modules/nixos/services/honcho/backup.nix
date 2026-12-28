@@ -33,26 +33,25 @@ in
         '';
         paths = [ dumpFile ];
       };
-    };
-
-    # sudo honcho-restore
-    environment.systemPackages = [
-      (pkgs.writeShellApplication {
-        name = "honcho-restore";
+      # sudo backups restore honcho --apply
+      restoreApplication = pkgs.writeShellApplication {
+        name = "restore-honcho-database";
+        runtimeInputs = [ pkgs.systemd ];
         text = ''
-          systemctl stop ${docker}-honcho-deriver.service ${docker}-honcho-api.service
-          trap 'systemctl start ${docker}-honcho-api.service ${docker}-honcho-deriver.service' EXIT
-          restic-honcho restore latest --target /
-          # Restore into an empty database and swap it in only once that
-          # works, so no object from a newer schema survives.
+          dump="$1${dumpFile}"
+          # Restore into an empty database while Honcho keeps running, and swap
+          # it in only once that works, so no object from a newer schema survives.
           ${psql} "DROP DATABASE IF EXISTS honcho_restore"
           ${psql} "CREATE DATABASE honcho_restore"
           ${dockerBin} exec -i honcho-postgres pg_restore --username=postgres \
-            --dbname=honcho_restore --single-transaction < ${dumpFile}
+            --dbname=honcho_restore --single-transaction < "$dump"
+
+          systemctl stop ${docker}-honcho-deriver.service ${docker}-honcho-api.service
+          trap 'systemctl start ${docker}-honcho-api.service ${docker}-honcho-deriver.service' EXIT
           ${psql} "DROP DATABASE IF EXISTS postgres WITH (FORCE)"
           ${psql} "ALTER DATABASE honcho_restore RENAME TO postgres"
         '';
-      })
-    ];
+      };
+    };
   };
 }
