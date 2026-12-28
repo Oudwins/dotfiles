@@ -5,8 +5,7 @@
   ...
 }:
 # For more info see restic-backup.nix
-# ! Trigger backup restore
-# sudo ${serviceName}-restore
+# ! Restore: sudo backups restore immich --apply
 let
   serviceName = "immich";
   immichCfg = config.services.immich;
@@ -51,27 +50,37 @@ in
         "!${mediaLocation}/${folder}/.immich"
       ]) generatedFolders;
     };
-  };
 
-  # Restores the latest snapshot over the current data, following Immich's
-  # command line restore: a fresh database, replayed in one transaction.
-  # Afterwards run the "missing" thumbnail and transcode jobs in the admin UI.
-  environment.systemPackages = [
-    (pkgs.writeShellApplication {
-      name = "${serviceName}-restore";
+    # Replaces the live data with the restored snapshot in $1, following Immich's
+    # command line restore: a fresh database, replayed in one transaction.
+    # Afterwards run the "missing" thumbnail and transcode jobs in the admin UI.
+    restoreApplication = pkgs.writeShellApplication {
+      name = "restore-immich";
+      runtimeInputs = with pkgs; [
+        gnused
+        rsync
+        systemd
+        util-linux
+      ];
       text = ''
-        sudo systemctl stop immich-server immich-machine-learning
+        snapshot=$1
+        as_postgres() { runuser -u ${pgSuperUser} -- "$@"; }
 
-        sudo restic-${serviceName} restore --target / latest
+        systemctl stop immich-server immich-machine-learning
+        # Keep the live thumbnails and videos, which the snapshot doesn't have.
+        rsync -a --delete ${
+          lib.concatMapStringsSep " " (
+            folder: "--include=/${folder}/.immich --exclude=/${folder}/*"
+          ) generatedFolders
+        } "$snapshot${mediaLocation}/" ${mediaLocation}/
 
-        sudo ${pkgs.util-linux}/bin/runuser -u ${pgSuperUser} -- ${pgBin "dropdb"} --force --if-exists ${dbName}
-        sudo ${pkgs.util-linux}/bin/runuser -u ${pgSuperUser} -- ${pgBin "createdb"} --owner ${immichCfg.database.user} ${dbName}
-        sudo sed "s/SELECT pg_catalog.set_config('search_path', ''', false);/SELECT pg_catalog.set_config('search_path', 'public, pg_catalog', true);/g" ${dbDumpFile} \
-          | sudo ${pkgs.util-linux}/bin/runuser -u ${pgSuperUser} -- \
-            ${pgBin "psql"} --dbname ${dbName} --single-transaction --set ON_ERROR_STOP=on --quiet
-
-        sudo systemctl start immich-server immich-machine-learning
+        as_postgres ${pgBin "dropdb"} --force --if-exists ${dbName}
+        as_postgres ${pgBin "createdb"} --owner ${immichCfg.database.user} ${dbName}
+        sed "s/SELECT pg_catalog.set_config('search_path', ''', false);/SELECT pg_catalog.set_config('search_path', 'public, pg_catalog', true);/g" \
+          "$snapshot${dbDumpFile}" \
+          | as_postgres ${pgBin "psql"} --dbname ${dbName} --single-transaction --set ON_ERROR_STOP=on --quiet
+        systemctl start immich-server immich-machine-learning
       '';
-    })
-  ];
+    };
+  };
 }
