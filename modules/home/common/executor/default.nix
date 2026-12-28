@@ -208,6 +208,12 @@ let
           default = [ ];
           description = "HTTP header names whose values are set on each Executor connection, so one remote server can serve several accounts.";
         };
+
+        connections = mkOption {
+          type = types.attrsOf (types.attrsOf types.str);
+          default = { };
+          description = "Connections managed with files, each mapping every secretHeaders name to the file holding its value. More can be added in Executor's UI.";
+        };
       };
     }
   );
@@ -479,6 +485,7 @@ let
         oauthDcrClientPayloads
         ;
       inherit (server) tokenFile tokenConnectionName tokenTemplate;
+      connections = lib.mapAttrsToList (name: files: { inherit name files; }) server.connections;
       needsDefaultConnection =
         server.authentication == "none"
         && server.secretEnvironmentVariables == [ ]
@@ -631,6 +638,35 @@ let
         fi
       }
 
+      # Secret-header connections are recreated the same way when any of
+      # their files change.
+      sync_header_connections() {
+        local server="$1" slug connection name connection_url hash_file hash values header file files
+        slug="$(jq --raw-output .slug <<<"$server")"
+        while IFS= read -r connection; do
+          name="$(jq --raw-output .name <<<"$connection")"
+          connection_url="$api_base/api/connections/org/$slug/$name"
+          hash_file="$data_dir/managed-connections/$slug/$name"
+          mapfile -t files < <(jq --raw-output '.files[]' <<<"$connection")
+          hash="$(cat "''${files[@]}" | sha256sum | cut -d ' ' -f 1)"
+          if [[ "$(cat "$hash_file" 2>/dev/null)" != "$hash" ]] \
+            || ! request "$connection_url" >/dev/null 2>&1; then
+            request --request DELETE "$connection_url" >/dev/null 2>&1 || true
+            values='{}'
+            while IFS=$'\t' read -r header file; do
+              values="$(jq --compact-output --arg header "$header" --rawfile value "$file" \
+                '. + { ($header): ($value | rtrimstr("\n")) }' <<<"$values")"
+            done < <(jq --raw-output '.files | to_entries[] | "\(.key)\t\(.value)"' <<<"$connection")
+            jq --compact-output --arg slug "$slug" --arg name "$name" \
+              '{ owner: "org", name: $name, integration: $slug, template: "headers", values: . }' \
+              <<<"$values" \
+              | request --request POST --data-binary @- "$api_base/api/connections" >/dev/null
+            mkdir -p "$(dirname "$hash_file")"
+            echo "$hash" >"$hash_file"
+          fi
+        done < <(jq --compact-output '.connections[]' <<<"$server")
+      }
+
       while IFS= read -r server; do
         slug="$(jq --raw-output .slug <<<"$server")"
         current="$(request "$api_base/api/mcp/servers/$slug")"
@@ -661,6 +697,7 @@ let
         fi
 
         sync_token_connection "$server"
+        sync_header_connections "$server"
 
         while IFS= read -r oauth_client; do
           request \
@@ -932,6 +969,14 @@ in
             assertion =
               server.secretHeaders == [ ] || (server.transport == "remote" && server.authentication == "none");
             message = "services.executor.mcpServers.${slug}.secretHeaders needs a remote MCP server with authentication = \"none\"";
+          }
+          {
+            assertion = lib.all (
+              name:
+              builtins.match "[a-zA-Z0-9_-]+" name != null
+              && lib.attrNames server.connections.${name} == lib.sort lib.lessThan server.secretHeaders
+            ) (lib.attrNames server.connections);
+            message = "services.executor.mcpServers.${slug}.connections: each name must be a slug and set a file for every secretHeaders name";
           }
           {
             assertion = (server.authentication == "bearer") == (server.tokenFile != null);
