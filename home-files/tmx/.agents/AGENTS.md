@@ -7,6 +7,7 @@
 - After ending every turn suggest up to 3 possible different next steps
 - When asked to use a model that you do not have access to just ignore that model no all models are available in all environments
 - MCPs are normally in executor
+- Write programs and scripts in Go, never Python. Shell is fine for a few lines of glue
 </absolute-rules>
 
 <local-agent-vault>

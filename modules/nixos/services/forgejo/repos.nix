@@ -1,4 +1,4 @@
-# Declarative Forgejo repos. forgejo-repos.service (repos.py) creates each repo
+# Declarative Forgejo repos. forgejo-repos.service (pkgs/forgejo-repos) creates each repo
 # in services.forgejo.repos that is missing, applies its settings and adds its
 # push mirrors, on boot and whenever the declarations change. It deletes
 # nothing but the leftover of its own failed migration, so repos made in the
@@ -212,7 +212,7 @@ in
           (umask 077; forgejo admin user generate-access-token --username ${admin} \
             --token-name "nix-repos-$(date +%s)" --scopes write:admin,write:repository,write:user --raw > ${tokenFile})
         fi
-        exec ${lib.getExe pkgs.python3} ${./repos.py} ${configFile}
+        exec ${lib.getExe pkgs.forgejo-repos} ${configFile}
       '';
       serviceConfig = {
         Type = "oneshot";
