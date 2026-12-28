@@ -191,7 +191,7 @@ sudo -E NIX_SSHOPTS="-i /home/tmx/.ssh/id_ed25519" \
 
 ## Dependencies / Architecture
 
-- restic does backups to backblaze
+- restic backs up to RustFS on vela, and critical jobs also to Backblaze B2
 
 ## Secrets
 
@@ -212,10 +212,70 @@ This is kinda unsafe. Should probably fix at some point for better security
 
 ## Backups
 
-- Health checks TODO
-- backups are done with restic
-- backups are done to backblaze
-- backups are in the format of `bucket/{hostname}.{service_name}`
+Every `my.resticBackup` job backs up to each RustFS server in the machine's
+`my.restic.rustfsTargets` (default `[ "vela" ]`), into
+`restic-<hostname>/<job>` at `backups.<target>.<domain>`, reached over the
+tailnet. A job with `critical = true` also backs up to Backblaze B2, at
+`bucket/<hostname>.<job>`. B2 has about 10 GB, so only Vaultwarden and Memos
+set it, in their service modules. A machine with no RustFS target sends every
+job to B2: iss can't reach vela, so it sets `rustfsTargets = [ ]`.
+
+```nix
+my.restic.rustfsTargets = [ "vela" "offsite" ]; # per machine
+my.resticBackup.vaultwarden.critical = true;    # per job, in its service module
+```
+
+`restic-backups-<job>` runs on the job's timer. It prepares the data once, starts
+one `restic-backups-<job>-<destination>` unit per destination, and fails if any
+of them fails, after the others finish. Each destination prunes on its own.
+`restic-<job>-<destination>` opens a single repository. `restic-<job>` opens the
+first RustFS target, which the older restore helpers use.
+
+A storage host grants a private bucket and a key that only reaches it to every
+machine in the flake whose `rustfsTargets` lists it (`hosts/vela/backups.nix`). The key is in nix-secrets
+`sops/shared/restic-<hostname>.yaml`, readable by the source and the storage
+host. To add a storage location, import the same grants there, then add it to the
+machines' `rustfsTargets`. A new source machine also needs its key file. Removing a target stops new backups without deleting
+any snapshots.
+
+On a server with enabled Restic jobs, run `sudo backups`. Type to filter, use
+the arrows to select a job, and press Enter to see its snapshots, newest first.
+The first screen shows local systemd state for this boot. The second shows
+repository data including location, snapshot ID, logical size and tags.
+
+Pick a snapshot to browse files, recover a directory, compare two snapshots in
+one repository, inspect metadata or check the repository. In the file browser,
+Enter opens a directory or recovers the selected file. Esc goes up a directory.
+Recovery writes to a fresh private directory under `/var/tmp` and verifies the
+files. Remove the recovered data when you're done.
+
+```sh
+sudo backups list
+sudo backups snapshots vaultwarden
+sudo backups browse vaultwarden --from b2
+sudo backups restore vaultwarden --snapshot "$ID" --target /var/tmp/my-new-directory
+sudo backups check vaultwarden
+sudo backups run vaultwarden
+```
+
+The target must not exist. Use a unique snapshot ID or prefix. Omit the ID to
+pick interactively. Use `--from` to disambiguate copies or skip an unavailable
+repository. Locations are the job's destinations: its RustFS targets, plus
+`b2` when it is critical.
+
+### Vaultwarden database recovery
+
+`sudo backups restore vaultwarden --apply` replaces the old
+`vaultwarden-restore` command. Select a snapshot and type the service name to
+confirm. This is the only live application action currently offered by the menu.
+It restores the SQLite database only. The dump excludes signing keys, attachments
+and Sends.
+
+Recovery checks the staged dump before stopping the service, saves the previous
+database under `/var/lib/bitwarden_rs/recovery.*/previous.sqlite3`, and rolls
+back if startup or the health check fails. Keep the printed rollback path until
+you've verified the vault. A concurrent backup or recovery will fail while the
+database is being replaced.
 
 ## TODO
 
