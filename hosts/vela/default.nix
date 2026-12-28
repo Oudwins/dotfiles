@@ -34,6 +34,11 @@
     (configLib.relativeToRoot "modules/nixos/services/ssl/cloudflare")
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent")
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent/backup.nix")
+    # Hermes talks on Matrix, can keep its memory in this host's Honcho, and
+    # uses this host's Executor.
+    (configLib.relativeToRoot "modules/nixos/services/hermes-agent/matrix.nix")
+    (configLib.relativeToRoot "modules/nixos/services/hermes-agent/honcho.nix")
+    (configLib.relativeToRoot "modules/nixos/services/hermes-agent/executor.nix")
     # Hermes publishes with `artifact publish`, to artifacts.vela.<domain>
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent/artifacts.nix")
     # The toolbar's Share: temporary public links for someone off the tailnet

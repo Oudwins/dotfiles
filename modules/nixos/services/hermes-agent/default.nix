@@ -72,14 +72,9 @@ let
       curl "''${curl_args[@]}" | jq -r '.text // empty'
     '';
   };
-  executorHost = "${config.my.services.executor.subdomain}.${config.my.server.location}.${config.my.domain}";
 in
 {
-  imports = [
-    ./matrix.nix
-    ./honcho.nix
-    ../mcp-task-proxy
-  ];
+  imports = [ ../mcp-task-proxy ];
   sops.secrets."hermes-env" = {
     format = "yaml";
   };
@@ -109,13 +104,9 @@ in
       "messaging"
       "tts-premium"
     ];
-    mcpServers = {
-      executor = {
-        url = "https://${executorHost}/mcp";
-        headers.Authorization = "Bearer \${EXECUTOR_MCP_TOKEN}";
-      };
-    }
-    // lib.mapAttrs (_: instance: { inherit (instance) url; }) config.services.mcp-task-proxy.instances;
+    mcpServers = lib.mapAttrs (_: instance: {
+      inherit (instance) url;
+    }) config.services.mcp-task-proxy.instances;
     # Delivers mcp-task-proxy task results to the session that started them.
     extraPlugins = [ pkgs.hermes-mcp-tasks ];
 
