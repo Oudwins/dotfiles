@@ -272,7 +272,7 @@ in
           aliasesRegexp = [ "/^el-.+@${lib.escapeRegex config.my.domain}$/" ];
         };
 
-        # Service notifications (vaultwarden, gitea, grafana, ...)
+        # Service notifications (vaultwarden, forgejo, grafana, ...)
         ${config.my.smtp.from} = {
           passwordFile = config.sops.secrets.${mkPasswordSecretName config.my.smtp.from}.path;
         };

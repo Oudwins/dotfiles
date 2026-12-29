@@ -61,7 +61,6 @@ in
     (configLib.relativeToRoot "modules/nixos/services/wifi-control")
     (configLib.relativeToRoot "modules/nixos/services/timetracking/solidtime")
     (configLib.relativeToRoot "modules/nixos/services/media-server")
-    (configLib.relativeToRoot "modules/nixos/services/gitea")
     (configLib.relativeToRoot "modules/nixos/services/forgejo")
     (configLib.relativeToRoot "modules/nixos/services/accounting")
     (configLib.relativeToRoot "modules/nixos/services/couchdb")
@@ -107,8 +106,6 @@ in
   my.server.location = "t";
   my.tailscale.exitNode.enable = true;
 
-  # Until Gitea is removed: copy its repos into Forgejo
-  services.forgejo.importFromGitea = true;
   sops.secrets."forgejo/admin-password" = {
     owner = config.services.forgejo.user;
     restartUnits = [ "forgejo-repos.service" ];
