@@ -74,6 +74,11 @@
 
   # Until Gitea is removed: copy its repos into Forgejo
   services.forgejo.importFromGitea = true;
+  sops.secrets."forgejo/admin-password" = {
+    owner = config.services.forgejo.user;
+    restartUnits = [ "forgejo-repos.service" ];
+  };
+  services.forgejo.adminPasswordFile = config.sops.secrets."forgejo/admin-password".path;
   my.server.security.level = "intranet";
   networking.hostName = "faker"; # Define your hostname.
   time.timeZone = "Europe/Madrid";

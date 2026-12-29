@@ -68,6 +68,7 @@ pkgs.testers.runNixOSTest {
         services.nginx.virtualHosts."forgejo.r.test" = noTls;
 
         services.forgejo.importFromGitea = true;
+        services.forgejo.adminPasswordFile = toString (pkgs.writeText "forgejo-admin" "forgejo-password");
         services.forgejo.repos = {
           # Declared only for a setting: still imported from Gitea.
           "tmx/lfs-repo".settings.has_wiki = false;
@@ -188,7 +189,12 @@ pkgs.testers.runNixOSTest {
         assert forgejo_api("GET", "/repos/tmx/plain")["description"] == "Edited in UI"
         assert len(forgejo_api("GET", "/repos/tmx/declared/push_mirrors")) == 1
 
-    with subtest("The admin's random password stays out of the journal"):
+    with subtest("The admin signs in with the declared password, which stays out of the journal"):
+        sh(f"curl -sSf -u tmx:forgejo-password {forgejo}/api/v1/user")
+        forgejo_api("PATCH", "/admin/users/tmx", {"login_name": "tmx", "source_id": 0, "password": "changed-in-ui"})
+        sh(f"curl -sSf -u tmx:changed-in-ui {forgejo}/api/v1/user")
+        machine.succeed("systemctl restart forgejo-repos")
+        sh(f"curl -sSf -u tmx:forgejo-password {forgejo}/api/v1/user")
         machine.fail("journalctl -u forgejo-repos -o cat | grep -i password")
   '';
 }

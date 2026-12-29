@@ -5,10 +5,9 @@
 # UI are left alone. To re-apply settings
 # changed in the UI: systemctl restart forgejo-repos
 #
-# It works as an admin named config.my.username, created on first run with a
-# random password (set one with "Forgot password", or
-# `sudo -u forgejo forgejo admin user change-password`), through a token kept
-# in the state directory; delete the file for a new one.
+# It works as an admin named config.my.username, created on first run, whose
+# password it sets from adminPasswordFile on every run, through a token kept in
+# the state directory; delete the file for a new one.
 #
 # importFromGitea migrates every repo the same user sees in this machine's
 # Gitea that Forgejo lacks, with history and LFS objects (not issues, PRs,
@@ -147,6 +146,10 @@ in
     # While on, migrations may reach any private or loopback address; turn it
     # off once the import is checked.
     importFromGitea = lib.mkEnableOption "importing this machine's Gitea repos";
+    adminPasswordFile = mkOption {
+      type = types.str;
+      description = "File with the password of the admin config.my.username, readable by forgejo.";
+    };
   };
 
   config = {
@@ -206,7 +209,10 @@ in
       script = ''
         if ! forgejo admin user list | awk 'NR > 1 && $2 == "${admin}" { found = 1 } END { exit !found }'; then
           forgejo admin user create --admin --username ${admin} --email ${config.my.email} \
-            --random-password > /dev/null
+            --password "$(< ${cfg.adminPasswordFile})" --must-change-password=false > /dev/null
+        else
+          forgejo admin user change-password --username ${admin} \
+            --password "$(< ${cfg.adminPasswordFile})" --must-change-password=false > /dev/null
         fi
         if [ ! -s ${tokenFile} ]; then
           (umask 077; forgejo admin user generate-access-token --username ${admin} \

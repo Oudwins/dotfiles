@@ -108,6 +108,11 @@ in
 
   # Until Gitea is removed: copy its repos into Forgejo
   services.forgejo.importFromGitea = true;
+  sops.secrets."forgejo/admin-password" = {
+    owner = config.services.forgejo.user;
+    restartUnits = [ "forgejo-repos.service" ];
+  };
+  services.forgejo.adminPasswordFile = config.sops.secrets."forgejo/admin-password".path;
 
   sops.secrets."wifi-control/digi/username" = wifiControlSecret;
   sops.secrets."wifi-control/digi/password" = wifiControlSecret;
