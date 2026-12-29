@@ -90,6 +90,12 @@ in
       type = types.attrsOf (types.attrsOf types.str);
       default = { };
     };
+    # Names of Oudwins' private GitHub repos Forgejo mirrors
+    # (hosts/tubby/forgejo-mirrors.nix). Values come from soft secrets.
+    forgejo.privateGithubMirrors = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+    };
     # MagicDNS suffix of the tailnet, e.g. "tailXXXX.ts.net".
     tailnet = required;
     # Single sign-on (modules/nixos/services/sso). Service modules that support
