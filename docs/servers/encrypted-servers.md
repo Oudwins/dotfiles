@@ -79,8 +79,14 @@ sent only to the live installer, never copied into the installed OS.
 - Keep the unlock service on a trusted LAN. Its SSH host key and the boot
   environment necessarily reside on the unencrypted boot partition.
 
-See [the Rizos installation guide](../hosts/rizos/README.md) for a complete
-installation command, host-key pinning, unlock commands, and recovery notes.
+The script pins the early-boot host key and prints the unlock command. After each
+reboot, wait for port 2222 and enter the disk passphrase:
+
+```bash
+ssh -t -i ~/.ssh/id_ed25519 -o HostKeyAlias=<hostname>-initrd -p 2222 root@<LAN-IP>
+```
+
+Back up the LUKS header to external storage with `cryptsetup luksHeaderBackup`.
 
 ## Existing servers
 

@@ -162,10 +162,6 @@ ssh tmx@<iss-address> -p 2525
 ## Rizos
 
 ```bash
-# disk encryption ssh to decrypt
-ssh -t -i ~/.ssh/id_ed25519 -p 2222 root@{ip}
-
-# 
 sudo -E NIX_SSHOPTS="-i /home/tmx/.ssh/id_ed25519" \
   nixos-rebuild switch \
   --target-host root@<rizos-address> \
