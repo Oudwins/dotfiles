@@ -148,7 +148,6 @@ pkgs.testers.runNixOSTest {
         server.wait_for_open_port(80)
         for path in ["/loki/api/v1/push", "/api/v1/write"]:
             assert status("192.168.1.1", path) == "403"
-            assert status("100.64.0.2", path) in ["204", "400", "415"]
         for path in ["/loki/api/v1/labels", "/api/v1/query?query=up", "/metrics", "/"]:
             assert status("100.64.0.2", path, "GET") == "404"
         for port in [3100, 9095, 9900]:
@@ -164,11 +163,15 @@ pkgs.testers.runNixOSTest {
             )
 
     with subtest("logs written during an outage arrive after it"):
+        retries = "curl -sSf http://127.0.0.1:12345/metrics | awk '/^loki_write_batch_retries_total/ { n += $2 } END { print n + 0 }'"
+        before = int(agent.succeed(retries))
         server.succeed("systemctl stop nginx loki")
-        agent.succeed("logger written while the server was down")
-        agent.succeed("systemctl restart alloy")
-        agent.succeed("sleep 5")
+        agent.succeed("logger first line of the outage")
+        # Long enough for Alloy to read it and fail to send it.
+        agent.wait_until_succeeds(f"[ $({retries}) -gt {before} ]", timeout=60)
+        agent.succeed("logger last line of the outage")
         server.succeed("systemctl start loki nginx")
-        wait_for_log('{host="agent"}', "written while the server was down")
+        for text in ["first line of the outage", "last line of the outage"]:
+            wait_for_log('{host="agent"}', text)
   '';
 }

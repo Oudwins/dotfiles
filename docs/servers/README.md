@@ -209,10 +209,10 @@ This is kinda unsafe. Should probably fix at some point for better security
 
 ## Logs and metrics
 
-Tubby keeps every server's journal (Loki, 30 days) and node metrics
-(Prometheus). Read both in its Grafana. A server sends its own by importing
-`modules/nixos/services/metrics/agent.nix`, which needs the tailnet. Faker runs the
-whole stack for itself, as a copy of tubby.
+Servers that import `modules/nixos/services/metrics/agent.nix` send their journal
+and node metrics to tubby, which needs the tailnet. Tubby keeps the logs in Loki
+for 30 days and the metrics in Prometheus. Read both in its Grafana. Faker runs
+the whole stack for itself, as a copy of tubby.
 
 Logs are labelled `host`, `unit` and `level`. Containers all log as
 `docker.service`, so filter those by metadata:

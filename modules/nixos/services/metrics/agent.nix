@@ -69,7 +69,8 @@
     loki.write "default" {
       endpoint {
         url = "${config.my.telemetry.url}/loki/api/v1/push"
-        // Retry forever: the journal keeps what is still to be sent.
+        // Retry forever: once its queue is full, Alloy stops reading the journal
+        // until it can send again. Restarting it during an outage loses that queue.
         max_backoff_retries = 0
       }
     }
