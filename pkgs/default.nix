@@ -5,6 +5,7 @@ pkgs: rec {
   artifact = pkgs.callPackage ./artifact/package.nix { };
   share = pkgs.callPackage ./share/package.nix { };
   forgejo-repos = pkgs.callPackage ./forgejo-repos/package.nix { };
+  egress-filter-local-networks = pkgs.callPackage ./egress-filter-local-networks/package.nix { };
   beads = pkgs.callPackage ./beads/package.nix { };
   bitwarden-mcp-server = pkgs.callPackage ./bitwarden-mcp-server/package.nix { };
   btca = pkgs.callPackage ./btca/package.nix { };

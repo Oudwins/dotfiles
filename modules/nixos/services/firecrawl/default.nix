@@ -42,14 +42,20 @@ let
   };
   # With SearXNG on, Firecrawl searches through it instead of scraping DuckDuckGo.
   searxng = config.services.searxng.enable;
-  # The API's fetch engine and the playwright service both read it.
-  proxyEnvironment = lib.optionalAttrs (cfg.proxy != null) { PROXY_SERVER = cfg.proxy; };
+  subnet = "172.22.0.0/16";
+  # Every page is fetched through the egress filter, which keeps the fetch off
+  # this machine, the LAN and the tailnet. The API's fetch engine and the
+  # playwright service both read PROXY_SERVER.
+  proxy = "http://host.docker.internal:${toString config.services.egress-filter.port}";
+  proxyEnvironment.PROXY_SERVER = proxy;
+  hostGateway = "--add-host=host.docker.internal:host-gateway";
 in
 {
   imports = [
     (configLib.relativeToRoot "modules/nixos/services/containers")
     (configLib.relativeToRoot "modules/nixos/services/nginx")
     (configLib.relativeToRoot "modules/nixos/services/searxng")
+    (configLib.relativeToRoot "modules/nixos/services/egress-filter")
   ];
 
   options.services.firecrawl = {
@@ -77,15 +83,15 @@ in
       default = { };
       description = "Additional environment variables for Firecrawl.";
     };
-
-    proxy = lib.mkOption {
-      type = lib.types.nullOr lib.types.str;
-      default = null;
-      description = "HTTP proxy, as the containers reach it, that scraped pages are fetched through.";
-    };
   };
 
   config = lib.mkIf cfg.enable {
+    services.egress-filter = {
+      enable = true;
+      sources = [ subnet ];
+    };
+    services.searxng.proxy = lib.mkIf searxng proxy;
+
     systemd.tmpfiles.rules = [ "d ${cfg.dataDir}/postgres 0777 root root - -" ];
 
     systemd.services =
@@ -108,7 +114,7 @@ in
           requires = [ "docker.service" ];
           serviceConfig.Type = "oneshot";
           script = ''
-            ${dockerBin} network inspect ${networkName} >/dev/null 2>&1 || ${dockerBin} network create ${networkName} --subnet 172.22.0.0/16
+            ${dockerBin} network inspect ${networkName} >/dev/null 2>&1 || ${dockerBin} network create ${networkName} --subnet ${subnet}
           '';
         };
 
@@ -190,6 +196,7 @@ in
           "--health-timeout=5s"
           "--health-retries=5"
           "--health-start-period=60s"
+          hostGateway
         ];
       };
 
@@ -208,6 +215,7 @@ in
           "--memory=4g"
           "--memory-swap=4g"
           "--tmpfs=/tmp/.cache:noexec,nosuid,size=1g"
+          hostGateway
         ];
       };
 
@@ -244,7 +252,12 @@ in
         networks = [ networkName ];
       };
     }
-    // lib.optionalAttrs searxng { searxng.networks = [ networkName ]; };
+    // lib.optionalAttrs searxng {
+      searxng = {
+        networks = [ networkName ];
+        extraOptions = [ hostGateway ];
+      };
+    };
 
     networking.firewall.allowedTCPPorts = [
       80
