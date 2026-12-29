@@ -10,9 +10,11 @@
 - Root and tmx use SOPS-backed account passwords for physical-console login.
   Sudo requires the tmx password. SSH remains key-only.
 
-Anyone holding the disk can read everything on it, including the SOPS master key
-at `/etc/ssh/ssh_master_key`. If it is lost or stolen, rotate that key and the
-secrets it decrypts.
+Anyone holding the disk can read everything on it, including the master key at
+`/etc/ssh/ssh_master_key`. That key decrypts the shared SOPS secrets **and** logs
+in over SSH as root on the other servers (`id_master`). If the disk is lost or
+stolen, first remove `id_master.pub` from `users/{root,tmx}/keys/` and deploy every
+host, then replace the key and rotate the secrets it decrypts.
 
 User definitions come from the existing `hosts/common/users/tmx` and
 `hosts/common/users/root` modules, with passwords in `secrets/rizos.yaml`.

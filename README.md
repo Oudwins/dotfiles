@@ -58,6 +58,8 @@ just deploy tubby           # activate over SSH; builds on the target if my.depl
 just update                 # or: just update nixpkgs
 just check                  # evaluate every host and package (what CI runs)
 just deploy tubby           # repeat per host: faker, rizos, vela, vela-dev, iss, iss-dev
+# NOT rizos until its disk is decrypted, or it won't boot: follow
+# https://github.com/Oudwins/dotfiles/pull/136, then delete this note
 
 # clean up an aborted switch on the server
 sudo systemctl stop nixos-rebuild-switch-to-configuration.service
