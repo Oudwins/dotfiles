@@ -104,9 +104,16 @@ in
       "messaging"
       "tts-premium"
     ];
-    mcpServers = lib.mapAttrs (_: instance: {
-      inherit (instance) url;
-    }) config.services.mcp-task-proxy.instances;
+    mcpServers = {
+      # Hermes shares the host's network, so it reaches this host's Executor on
+      # loopback. The host puts EXECUTOR_MCP_TOKEN, Executor's token, in
+      # Hermes's environment.
+      executor = {
+        url = "http://127.0.0.1:${toString config.home-manager.users.executor.services.executor.port}/mcp";
+        headers.Authorization = "Bearer \${EXECUTOR_MCP_TOKEN}";
+      };
+    }
+    // lib.mapAttrs (_: instance: { inherit (instance) url; }) config.services.mcp-task-proxy.instances;
     # Delivers mcp-task-proxy task results to the session that started them.
     extraPlugins = [ pkgs.hermes-mcp-tasks ];
 

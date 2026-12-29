@@ -15,11 +15,9 @@
     # modules
     (configLib.relativeToRoot "modules/nixos/services/ssl/cloudflare")
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent")
-    # Hermes talks on Matrix, can keep its memory in this host's Honcho, and
-    # uses this host's Executor.
+    # Hermes talks on Matrix and can keep its memory in this host's Honcho.
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent/matrix.nix")
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent/honcho.nix")
-    (configLib.relativeToRoot "modules/nixos/services/hermes-agent/executor.nix")
     (configLib.relativeToRoot "modules/nixos/services/executor")
     (configLib.relativeToRoot "modules/nixos/services/matrix")
     inputs.hermes-agent.nixosModules.default
