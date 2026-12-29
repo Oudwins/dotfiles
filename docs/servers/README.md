@@ -7,7 +7,6 @@
 - navidrome setup
 - navidrome backups
 - immich backups
-- If we want to have multiple machines that export metrics to prometheus, we will need to have urls per machine not just location. Maybe we can just create a subdomain for each machine (top level) or a subdomain on the location. -> `faker.{domain}` or `faker.{location}.{domain}`
 - I can probably my public services server on one of my paellas and just set it up in a DMZ
   - Docu sign
   - Jitsi
@@ -25,7 +24,7 @@
 	- https://nixos.wiki/wiki/Nvidia
 	- https://wiki.nixos.org/wiki/Accelerated_Video_Playback
 - shiori backups
-- Add monitoring to vela & to iss
+- Add monitoring to iss, which isn't on the tailnet
 
 
 ```bash
@@ -207,6 +206,21 @@ master key is an age encruption used as a universal decryption key for all secre
 We also copy the ssh public master key to the remote host and allow connections with ssh for people that have the private master key. Which we already copied to the remote host.
 
 This is kinda unsafe. Should probably fix at some point for better security
+
+## Logs and metrics
+
+Tubby keeps every server's journal (Loki, 30 days) and node metrics
+(Prometheus). Read both in its Grafana. A server sends its own by importing
+`modules/nixos/services/metrics/agent.nix`, which needs the tailnet. Faker runs the
+whole stack for itself, as a copy of tubby.
+
+Logs are labelled `host`, `unit` and `level`. Containers all log as
+`docker.service`, so filter those by metadata:
+
+```logql
+{host="tubby", level="error"}
+{host="tubby", unit="docker.service"} | container="gluetun"
+```
 
 ## Backups
 

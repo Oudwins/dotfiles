@@ -31,6 +31,7 @@
 
     # Services
     (configLib.relativeToRoot "modules/nixos/core/tailscale.nix")
+    (configLib.relativeToRoot "modules/nixos/services/metrics/agent.nix")
     (configLib.relativeToRoot "modules/nixos/services/ssl/cloudflare")
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent")
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent/backup.nix")

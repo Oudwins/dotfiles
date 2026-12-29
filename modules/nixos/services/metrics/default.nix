@@ -11,7 +11,8 @@ let
 in
 {
   imports = [
-    ./metricsClient.nix
+    ./agent.nix
+    ./ingest.nix
     ./sso.nix
   ];
 
