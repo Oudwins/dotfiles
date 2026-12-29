@@ -5,7 +5,7 @@ message: roles/agents.nix is the only place the agent modules are imported; impo
 ignores:
   - roles/agents.nix
   # Runs the executor module on servers, as its own account.
-  - modules/nixos/services/executor/default.nix
+  - modules/nixos/services/executor/service.nix
 rule:
   any:
     - kind: path_expression

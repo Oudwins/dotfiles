@@ -72,14 +72,9 @@ let
       curl "''${curl_args[@]}" | jq -r '.text // empty'
     '';
   };
-  executorHost = "${config.my.services.executor.subdomain}.${config.my.server.location}.${config.my.domain}";
 in
 {
-  imports = [
-    ./matrix.nix
-    ./honcho.nix
-    ../mcp-task-proxy
-  ];
+  imports = [ ../mcp-task-proxy ];
   sops.secrets."hermes-env" = {
     format = "yaml";
   };
@@ -110,8 +105,11 @@ in
       "tts-premium"
     ];
     mcpServers = {
+      # Hermes shares the host's network, so it reaches this host's Executor on
+      # loopback. The host puts EXECUTOR_MCP_TOKEN, Executor's token, in
+      # Hermes's environment.
       executor = {
-        url = "https://${executorHost}/mcp";
+        url = "http://127.0.0.1:${toString config.home-manager.users.executor.services.executor.port}/mcp";
         headers.Authorization = "Bearer \${EXECUTOR_MCP_TOKEN}";
       };
     }
