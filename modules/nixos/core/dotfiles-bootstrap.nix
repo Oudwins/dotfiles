@@ -1,6 +1,4 @@
-# Clones this repo to ~/dotfiles when missing and runs updateSymlinks.sh at
-# boot, so a reinstalled host gets its Stow-managed configuration without a
-# manual step. An existing checkout is never pulled. Services that read the
+# Update ~/dotfiles and restow on boot and NixOS switches. Services that read the
 # linked files order themselves after dotfiles-bootstrap.service; the user's
 # own services (e.g. Agent Vault) start after it through user@.service.
 { config, pkgs, ... }:
@@ -24,6 +22,8 @@ let
     text = ''
       if [ ! -e ${directory} ]; then
         git clone https://github.com/Oudwins/dotfiles.git ${directory}
+      elif ! git -C ${directory} pull --ff-only; then
+        echo "Warning: could not update dotfiles, restowing the existing checkout" >&2
       fi
       # In a fresh home Stow would otherwise link whole directories such as
       # ~/.config into the repo, so everything written there would land in it.
