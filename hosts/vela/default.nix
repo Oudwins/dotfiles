@@ -149,6 +149,11 @@
   # Reads every copy monthly and repairs bad blocks from the other drive.
   services.btrfs.autoScrub.enable = true;
 
+  # vela has no swap. Frigate, Hermes's browser and Ollama each peak at 4-5 GiB
+  # in 15 GiB; when they peak together, zram gives the kernel somewhere to put
+  # anonymous pages before it has to kill a service.
+  zramSwap.enable = true;
+
   my.hermes-agent.matrix = {
     homeserver = "https://matrix.${config.my.domain}";
     allowedUsers = [ "@tmx:${config.my.matrix.domain}" ];
