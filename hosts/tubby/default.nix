@@ -19,6 +19,7 @@ in
     ./hardware-configuration.nix
     ./hardware-acceleration.nix
     ./root-ssh-key.nix
+    ./forgejo-mirrors.nix
     (configLib.relativeToRoot "modules/nixos/core/server-base")
     (configLib.relativeToRoot "roles/server")
     (configLib.relativeToRoot "users/tmx/server.nix")
