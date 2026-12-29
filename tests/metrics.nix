@@ -85,7 +85,8 @@ pkgs.testers.runNixOSTest {
     imports = [
       common
       (address "100.64.0.2")
-      ../modules/nixos/services/metrics/agent.nix
+      ../modules/nixos/services/metrics/logs-agent.nix
+      ../modules/nixos/services/metrics/metrics-agent.nix
     ];
   };
 

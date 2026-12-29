@@ -1,6 +1,6 @@
-# Alloy pushes this server's journal and node metrics to my.telemetry.url, the
-# Loki and Prometheus of ./default.nix on tubby. Logs are labelled with host,
-# unit and level; container, user_unit and identifier are structured metadata:
+# Pushes this server's journal to my.telemetry.url, the Loki of ./ingest.nix on
+# tubby. Logs are labelled with host, unit and level; container, user_unit and
+# identifier are structured metadata:
 #
 #   {host="tubby", level="error"} | container="gluetun"
 {
@@ -8,12 +8,9 @@
   ...
 }:
 {
-  services.alloy = {
-    enable = true;
-    extraFlags = [ "--disable-reporting" ];
-  };
+  imports = [ ./alloy.nix ];
 
-  environment.etc."alloy/config.alloy".text = ''
+  environment.etc."alloy/logs.alloy".text = ''
     loki.source.journal "journal" {
       // How far back it reads on first start, and catches up after an outage.
       max_age       = "72h"
@@ -72,21 +69,6 @@
         // Retry forever: once its queue is full, Alloy stops reading the journal
         // until it can send again. Restarting it during an outage loses that queue.
         max_backoff_retries = 0
-      }
-    }
-
-    prometheus.exporter.unix "node" {
-      enable_collectors = ["systemd"]
-    }
-
-    prometheus.scrape "node" {
-      targets    = prometheus.exporter.unix.node.targets
-      forward_to = [prometheus.remote_write.default.receiver]
-    }
-
-    prometheus.remote_write "default" {
-      endpoint {
-        url = "${config.my.telemetry.url}/api/v1/write"
       }
     }
   '';

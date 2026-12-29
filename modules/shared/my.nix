@@ -97,7 +97,7 @@ in
       default = [ ];
     };
     # Where servers push their logs and metrics
-    # (modules/nixos/services/metrics/agent.nix): tubby.
+    # (logs-agent.nix and metrics-agent.nix in modules/nixos/services/metrics): tubby.
     telemetry.url = str "https://${config.my.services.telemetry.subdomain}.t.${config.my.domain}";
     # MagicDNS suffix of the tailnet, e.g. "tailXXXX.ts.net".
     tailnet = required;

@@ -1,6 +1,7 @@
-# Where every server's ./agent.nix pushes: Loki, which keeps logs for 30 days,
-# and Prometheus. Both listen on localhost only, as the firewall lets the whole
-# tailnet in; nginx exposes just their push endpoints, to the tailnet.
+# Where every server's ./logs-agent.nix and ./metrics-agent.nix push: Loki, which
+# keeps logs for 30 days, and Prometheus. Both listen on localhost only, as the
+# firewall lets the whole tailnet in; nginx exposes just their push endpoints, to
+# the tailnet.
 {
   config,
   ...
@@ -19,7 +20,7 @@ let
   };
 in
 {
-  # This server's own agent pushes here too.
+  # This server's own agents push here too.
   my.telemetry.url = "https://${domain}";
 
   services.loki = {

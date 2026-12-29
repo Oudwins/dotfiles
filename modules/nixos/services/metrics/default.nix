@@ -9,7 +9,8 @@ let
 in
 {
   imports = [
-    ./agent.nix
+    ./logs-agent.nix
+    ./metrics-agent.nix
     ./ingest.nix
     ./sso.nix
   ];
