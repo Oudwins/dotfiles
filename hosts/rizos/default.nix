@@ -9,8 +9,8 @@
 
 {
   imports = [
-    (configLib.relativeToRoot "modules/nixos/hardware/disko/encryptedDisko.nix")
-    (configLib.relativeToRoot "modules/nixos/core/remote-unlock.nix")
+    (configLib.relativeToRoot "modules/nixos/hardware/disko/simpleDisko.nix")
+    { _module.args.disk = "/dev/nvme0n1"; }
     (configLib.relativeToRoot "modules/nixos/core/server-base")
     (configLib.relativeToRoot "roles/server")
     (configLib.relativeToRoot "modules/nixos/core/sops")
@@ -81,7 +81,7 @@
 
   # nixos-anywhere generates the hardware configuration before installation.
   nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
-  disko.devices.disk.main.device = "/dev/nvme0n1";
+  disko.devices.disk.main.content.partitions.ESP.content.mountOptions = [ "umask=0077" ];
 
   my.server.location = "r";
   time.timeZone = "Europe/Madrid";
@@ -91,18 +91,15 @@
     useNetworkd = true;
     useDHCP = false;
   };
+  systemd.network.networks."10-lan" = {
+    matchConfig.Name = "en* eth*";
+    networkConfig.DHCP = "ipv4";
+    dhcpV4Config.ClientIdentifier = "mac"; # matches the router's DHCP reservation
+  };
 
   boot = {
     loader.systemd-boot.enable = true;
     loader.efi.canTouchEfiVariables = true;
-
-    # NIC drivers are not necessarily included by nixos-generate-config.
-    initrd.availableKernelModules = [
-      "r8169"
-      "e1000e"
-      "igb"
-      "igc"
-    ];
   };
 
   my.server.security.level = "intranet";
@@ -112,7 +109,7 @@
   # for hours. zram gives the kernel somewhere to put anonymous pages and
   # gives systemd-oomd swap and pressure to act on.
   zramSwap.enable = true;
-  # zram is far cheaper than dropping and re-reading file pages from LUKS.
+  # zram is far cheaper than dropping and re-reading file pages from disk.
   boot.kernel.sysctl = {
     "vm.swappiness" = 180;
     "vm.page-cluster" = 0;
@@ -140,7 +137,7 @@
     ManagedOOMPreference = "omit";
   };
 
-  # A crashing qemu dumped 10+ GB to the encrypted disk for 20 minutes during
+  # A crashing qemu dumped 10+ GB to disk for 20 minutes during
   # the memory crisis. Skip cores that large.
   systemd.coredump.settings.Coredump = {
     ProcessSizeMax = "2G";

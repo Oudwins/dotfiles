@@ -13,4 +13,4 @@ iss: Wordpress Website Hosting
 
 ### Rizos
 
-[Rizos](rizos/README.md): Physical server with encrypted NVMe root and LAN SSH unlock.
+[Rizos](rizos/README.md): Physical server for coding agents.

@@ -162,10 +162,8 @@ ssh tmx@<iss-address> -p 2525
 ## Rizos
 
 ```bash
-# disk encryption ssh to decrypt
-ssh -t -i ~/.ssh/id_ed25519 -p 2222 root@{ip}
-
-# 
+# NOT until its disk is decrypted, or it won't boot: follow
+# https://github.com/Oudwins/dotfiles/pull/136, then delete this note
 sudo -E NIX_SSHOPTS="-i /home/tmx/.ssh/id_ed25519" \
   nixos-rebuild switch \
   --target-host root@<rizos-address> \
