@@ -1,13 +1,11 @@
 // Command forgejo-repos brings Forgejo in line with services.forgejo.repos
 // (modules/nixos/services/forgejo/repos.nix), whose config file it takes.
 //
-// With `gitea` set, every repo the Gitea user can see that Forgejo lacks is
-// migrated first, history and LFS objects included. Then each declared repo is
-// created if missing (empty, or migrated from `migrate.clone_addr`), gets its
-// `settings` applied and its missing push mirrors added. Nothing else is
-// deleted or changed (only what a failed migration of its own left behind), so
-// repos made in the UI stay as they are. Errors are reported per repo and fail
-// the run at the end.
+// Each declared repo is created if missing (empty, or migrated from
+// `migrate.clone_addr`), gets its `settings` applied and its missing push
+// mirrors added. Nothing else is deleted or changed (only what a failed
+// migration of its own left behind), so repos made in the UI stay as they are.
+// Errors are reported per repo and fail the run at the end.
 package main
 
 import (
@@ -28,10 +26,6 @@ type config struct {
 	URL       string          `json:"url"`
 	TokenFile string          `json:"tokenFile"`
 	Repos     map[string]repo `json:"repos"`
-	Gitea     *struct {
-		URL       string `json:"url"`
-		TokenFile string `json:"tokenFile"`
-	} `json:"gitea"`
 }
 
 // Bodies of Forgejo API calls, passed on as declared.
@@ -39,17 +33,6 @@ type repo struct {
 	Settings    map[string]any   `json:"settings"`
 	Migrate     map[string]any   `json:"migrate"`
 	PushMirrors []map[string]any `json:"pushMirrors"`
-}
-
-type giteaRepo struct {
-	FullName    string `json:"full_name"`
-	Private     bool   `json:"private"`
-	Description string `json:"description"`
-	Mirror      bool   `json:"mirror"`
-	OriginalURL string `json:"original_url"`
-	Owner       struct {
-		Visibility string `json:"visibility"`
-	} `json:"owner"`
 }
 
 func readSecret(path string) (string, error) {
@@ -155,7 +138,7 @@ func migrateRepo(forgejo api, name string, body map[string]any) error {
 	return err
 }
 
-func reconcile(forgejo api, name string, r repo, mayCreateEmpty bool) error {
+func reconcile(forgejo api, name string, r repo) error {
 	owner, repoName, _ := strings.Cut(name, "/")
 	// Forgejo collapses "a//b" to "a/b", another repo.
 	if owner == "" || repoName == "" || strings.Contains(repoName, "/") {
@@ -167,9 +150,6 @@ func reconcile(forgejo api, name string, r repo, mayCreateEmpty bool) error {
 	}
 	if !exists {
 		if r.Migrate == nil {
-			if !mayCreateEmpty {
-				return errors.New("not created empty while its Gitea import hasn't run")
-			}
 			body := map[string]any{}
 			maps.Copy(body, r.Settings)
 			body["name"] = repoName
@@ -236,46 +216,6 @@ func reconcile(forgejo api, name string, r repo, mayCreateEmpty bool) error {
 	return nil
 }
 
-func importGitea(forgejo, gitea api, migrated map[string]bool, attempt func(string, func() error) bool) error {
-	sources, err := pages[giteaRepo](gitea, "/user/repos")
-	if err != nil {
-		return err
-	}
-	for _, source := range sources {
-		name := source.FullName
-		if migrated[strings.ToLower(name)] {
-			continue
-		}
-		exists, err := forgejo.exists("/repos/" + name)
-		if err != nil {
-			return err
-		}
-		if exists {
-			continue
-		}
-		owner, repoName, _ := strings.Cut(name, "/")
-		body := map[string]any{
-			"service":    "git",
-			"lfs":        true,
-			"clone_addr": gitea.url + "/" + name + ".git",
-			"auth_token": gitea.token,
-			"repo_owner": owner,
-			"repo_name":  repoName,
-			// Gitea hides a public repo of a private or limited owner.
-			"private":     source.Private || source.Owner.Visibility != "public",
-			"description": source.Description,
-		}
-		if attempt(name, func() error { return migrateRepo(forgejo, name, body) }) {
-			note := ""
-			if source.Mirror {
-				note = ", was a pull mirror of " + source.OriginalURL
-			}
-			fmt.Printf("%s: imported from Gitea%s\n", name, note)
-		}
-	}
-	return nil
-}
-
 func main() {
 	data, err := os.ReadFile(os.Args[1])
 	if err != nil {
@@ -295,43 +235,11 @@ func main() {
 	forgejo := api{cfg.URL, token}
 
 	var failed []string
-	attempt := func(name string, action func() error) bool {
-		if err := action(); err != nil {
+	for _, name := range slices.Sorted(maps.Keys(cfg.Repos)) {
+		if err := reconcile(forgejo, name, cfg.Repos[name]); err != nil {
 			fmt.Fprintf(os.Stderr, "%s: %v\n", name, err)
 			failed = append(failed, name)
-			return false
 		}
-		return true
-	}
-
-	// Imported first, so a repo declared only for its settings gets Gitea's
-	// history rather than being created empty; one declared with `migrate`
-	// comes from there instead.
-	// Until it has gone through, an empty repo could take the place of one
-	// Gitea has, so none is created.
-	if cfg.Gitea != nil {
-		// Forgejo's names ignore case.
-		migrated := map[string]bool{}
-		for name, r := range cfg.Repos {
-			if r.Migrate != nil {
-				migrated[strings.ToLower(name)] = true
-			}
-		}
-		attempt("gitea import", func() error {
-			token, err := readSecret(cfg.Gitea.TokenFile)
-			if err != nil {
-				return err
-			}
-			return importGitea(forgejo, api{cfg.Gitea.URL, token}, migrated, attempt)
-		})
-	}
-	notImported := map[string]bool{}
-	for _, name := range failed {
-		notImported[strings.ToLower(name)] = true
-	}
-	for _, name := range slices.Sorted(maps.Keys(cfg.Repos)) {
-		mayCreateEmpty := !notImported["gitea import"] && !notImported[strings.ToLower(name)]
-		attempt(name, func() error { return reconcile(forgejo, name, cfg.Repos[name], mayCreateEmpty) })
 	}
 	if len(failed) > 0 {
 		fmt.Fprintf(os.Stderr, "failed: %s\n", strings.Join(failed, ", "))

@@ -47,7 +47,6 @@ excludes = [
   "modules/nixos/services/couchdb/default.nix",
   "modules/nixos/services/dns_servers/technium/default.nix",
   "modules/nixos/services/freshRSS/default.nix",
-  "modules/nixos/services/gitea/default.nix",
   "modules/nixos/services/hermes-agent/default.nix",
   "modules/nixos/services/immich/default.nix",
   "modules/nixos/services/media-server/custom.nix",

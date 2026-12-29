@@ -8,11 +8,6 @@
 # It works as an admin named config.my.username, created on first run, whose
 # password it sets from adminPasswordFile on every run, through a token kept in
 # the state directory; delete the file for a new one.
-#
-# importFromGitea migrates every repo the same user sees in this machine's
-# Gitea that Forgejo lacks, with history and LFS objects (not issues, PRs,
-# releases or wikis), through a read-only Gitea token. Repos of other owners
-# (orgs) fail, failing the run, until that owner exists in Forgejo.
 {
   config,
   lib,
@@ -22,12 +17,10 @@
 
 let
   cfg = config.services.forgejo;
-  gitea = config.services.gitea;
   inherit (lib) mkOption types;
   json = (pkgs.formats.json { }).type;
   admin = config.my.username;
   tokenFile = "${cfg.stateDir}/nix-repos-token";
-  giteaTokenFile = "${cfg.stateDir}/gitea-import-token";
   # Credentials go in the *File options; inline ones would land in the store.
   inlineSecrets = lib.concatLists (
     lib.mapAttrsToList (
@@ -53,14 +46,6 @@ let
       url = "http://localhost:${toString cfg.settings.server.HTTP_PORT}";
       inherit tokenFile;
       inherit (cfg) repos;
-      gitea =
-        if cfg.importFromGitea then
-          {
-            url = "http://localhost:${toString gitea.settings.server.HTTP_PORT}";
-            tokenFile = giteaTokenFile;
-          }
-        else
-          null;
     }
   );
 in
@@ -143,9 +128,6 @@ in
         }
       );
     };
-    # While on, migrations may reach any private or loopback address; turn it
-    # off once the import is checked.
-    importFromGitea = lib.mkEnableOption "importing this machine's Gitea repos";
     adminPasswordFile = mkOption {
       type = types.str;
       description = "File with the password of the admin config.my.username, readable by forgejo.";
@@ -160,41 +142,10 @@ in
       }
     ];
 
-    # Gitea listens on localhost, which migrations may not reach otherwise.
-    services.forgejo.settings.migrations.ALLOW_LOCALNETWORKS = lib.mkIf cfg.importFromGitea true;
-
-    # Root, to hand Gitea's token to forgejo. forgejo-repos runs without it,
-    # creating no empty repo then.
-    systemd.services.forgejo-gitea-token = lib.mkIf cfg.importFromGitea {
-      description = "Gitea token for Forgejo to import its repos";
-      after = [ "gitea.service" ];
-      requires = [ "gitea.service" ];
-      environment = lib.getAttrs [
-        "GITEA_WORK_DIR"
-        "GITEA_CUSTOM"
-      ] config.systemd.services.gitea.environment;
-      path = [
-        gitea.package
-        pkgs.util-linux
-      ];
-      script = ''
-        if [ ! -s ${giteaTokenFile} ]; then
-          token=$(runuser -u ${gitea.user} -- gitea admin user generate-access-token --username ${admin} \
-            --token-name "forgejo-import-$(date +%s)" --scopes read:repository,read:user --raw)
-          install -m 600 -o ${cfg.user} -g ${cfg.group} /dev/stdin ${giteaTokenFile} <<< "$token"
-        fi
-      '';
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-      };
-    };
-
     systemd.services.forgejo-repos = {
       description = "Create and configure the declared Forgejo repos";
-      after = [ "forgejo.service" ] ++ lib.optional cfg.importFromGitea "forgejo-gitea-token.service";
+      after = [ "forgejo.service" ];
       requires = [ "forgejo.service" ];
-      wants = lib.optional cfg.importFromGitea "forgejo-gitea-token.service";
       wantedBy = [ "multi-user.target" ];
       environment = lib.getAttrs [
         "USER"
