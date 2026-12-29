@@ -9,6 +9,7 @@
   imports = [
     (configLib.relativeToRoot "roles/server/security.nix")
     (configLib.relativeToRoot "users/root/nixos.nix")
+    (configLib.relativeToRoot "modules/nixos/services/issue-inbox")
   ];
 
   # this should probably be moved somewhere else so its available for non server hosts

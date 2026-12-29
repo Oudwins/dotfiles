@@ -35,5 +35,20 @@ in
     restartUnits = [ "forgejo-repos.service" ];
   };
 
-  services.forgejo.repos = lib.listToAttrs (map (mirror false) public ++ map (mirror true) private);
+  services.forgejo.repos =
+    lib.listToAttrs (map (mirror false) public ++ map (mirror true) private)
+    // {
+      # The homelab issue inbox files its issues here, so the mirror is private
+      # though the repo is public: they hold hosts' logs.
+      ${config.my.forgejo.inboxRepo} = {
+        settings = {
+          private = true;
+          has_issues = true;
+        };
+        migrate = {
+          clone_addr = "https://github.com/Oudwins/dotfiles.git";
+          mirror = true;
+        };
+      };
+    };
 }

@@ -19,6 +19,7 @@
 let
   cfg = config.agents;
   user = config.my.username;
+  inherit (config.my) forgejo;
   n8nHost = config.my.domains.n8n or null;
   # The profile of the proxy this host's agents use, local or remote.
   proxySecretsFile = config.services.cli-proxy-api.secretsFile;
@@ -194,6 +195,12 @@ in
         # Executor MCP gateway
         sops.secrets."executor/token" = { };
         sops.secrets."executor/cloudflare-token" = lib.mkIf cfg.executor.cloudflare.enable { };
+        # The issues-only token servers file the homelab issue inbox with
+        # (modules/nixos/services/issue-inbox).
+        sops.secrets."forgejo-inbox/token" = {
+          sopsFile = configLib.secretFile "sops/shared/forgejo-inbox.yaml";
+          key = "token";
+        };
         services.executor = {
           enable = lib.mkDefault (cfg.executor.address == null);
           authTokenFile = config.sops.secrets."executor/token".path;
@@ -206,6 +213,17 @@ in
               transport = "stdio";
               command = "browse";
               args = [ "mcp" ];
+            };
+            forgejo = {
+              name = "Forgejo";
+              description = "tubby's Forgejo. Its open issues labelled `inbox` in ${forgejo.inboxRepo} are the homelab issue inbox: problems servers found in themselves, labelled host/<name> and kind/<check>, to fix at your own pace. Fix one in the GitHub dotfiles repo, then link the PR in a comment and close the issue; it reopens if the problem comes back.";
+              transport = "stdio";
+              command = toString (
+                pkgs.writeShellScript "forgejo-mcp" ''
+                  FORGEJO_ACCESS_TOKEN=$(< ${config.sops.secrets."forgejo-inbox/token".path}) \
+                    FORGEJO_URL=${forgejo.url} exec ${pkgs.forgejo-mcp}/bin/forgejo-mcp
+                ''
+              );
             };
             # Figma only allows MCP OAuth for allowlisted clients, and gates dynamic
             # client registration on the client_name string, so we register as

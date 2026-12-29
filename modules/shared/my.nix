@@ -96,6 +96,11 @@ in
       type = types.listOf types.str;
       default = [ ];
     };
+    # tubby's Forgejo, reached over the tailnet.
+    forgejo.url = str "https://${config.my.services.forgejo.subdomain}.t.${config.my.domain}";
+    # The repo whose issues are the homelab issue inbox
+    # (modules/nixos/services/issue-inbox), a private mirror of these dotfiles.
+    forgejo.inboxRepo = str "${config.my.username}/dotfiles";
     # MagicDNS suffix of the tailnet, e.g. "tailXXXX.ts.net".
     tailnet = required;
     # Single sign-on (modules/nixos/services/sso). Service modules that support
