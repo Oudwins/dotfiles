@@ -11,7 +11,10 @@
 }:
 
 let
-  pkgs = import flake.inputs.nixpkgs { inherit system; };
+  pkgs = import flake.inputs.nixpkgs {
+    inherit system;
+    overlays = builtins.attrValues flake.outputs.overlays;
+  };
   subnet = "172.22.0.0/16";
   # The parent proxy, standing in for the exit-node proxy: it reaches anything.
   parentPort = 8899;

@@ -37,50 +37,6 @@ let
     "fe80::/10"
   ];
   localNetworks = "/run/egress-filter/local-networks";
-  # This machine's addresses and every network it reaches without a gateway,
-  # from the routing tables, so prefixes from DHCP or router advertisements
-  # count too. Whatever `denied` or a wider entry already covers is left out,
-  # so Docker's bridges and veths and rotating IPv6 addresses don't change the
-  # list, which reloads Squid.
-  listLocalNetworks =
-    pkgs.writers.writePython3Bin "egress-filter-local-networks"
-      {
-        # The store path of ip is longer than flake8 allows.
-        flakeIgnore = [ "E501" ];
-      }
-      ''
-        import ipaddress
-        import json
-        import subprocess
-        import sys
-
-
-        def routes(*args):
-            output = subprocess.check_output(["${pkgs.iproute2}/bin/ip", "-j", *args])
-            return json.loads(output)
-
-
-        def covered(network, others):
-            for other in others:
-                if other != network and other.version == network.version:
-                    if network.subnet_of(other):
-                        return True
-            return False
-
-
-        denied = [ipaddress.ip_network(n) for n in sys.argv[1:]]
-        networks = set()
-        for family in ["-4", "-6"]:
-            local = routes(family, "route", "show", "table", "local", "type", "local")
-            main = routes(family, "route", "show", "table", "main")
-            for route in local + main:
-                if route["dst"] != "default" and "gateway" not in route:
-                    networks.add(ipaddress.ip_network(route["dst"], strict=False))
-        networks = {n for n in networks if not covered(n, denied) and n not in denied}
-        networks = {n for n in networks if not covered(n, networks)}
-        for network in sorted(networks, key=lambda n: (n.version, n)):
-            print(network)
-      '';
 in
 {
   options.services.egress-filter = {
@@ -154,6 +110,7 @@ in
     # reloading Squid when they change, so a change is refused within a minute.
     systemd.services.egress-filter-local-networks = {
       description = "List this machine's networks for the egress filter";
+      path = [ pkgs.iproute2 ];
       before = [ "squid.service" ];
       requiredBy = [ "squid.service" ];
       wants = [ "network-online.target" ];
@@ -164,7 +121,7 @@ in
         RuntimeDirectoryPreserve = true;
       };
       script = ''
-        ${lib.getExe listLocalNetworks} ${lib.escapeShellArgs denied} > ${localNetworks}.new
+        ${lib.getExe pkgs.egress-filter-local-networks} ${lib.escapeShellArgs denied} > ${localNetworks}.new
         if ! ${pkgs.diffutils}/bin/cmp -s ${localNetworks}.new ${localNetworks}; then
           mv ${localNetworks}.new ${localNetworks}
           ${config.systemd.package}/bin/systemctl try-reload-or-restart --no-block squid.service
