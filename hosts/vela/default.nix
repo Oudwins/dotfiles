@@ -37,6 +37,7 @@
     # Hermes talks on Matrix and can keep its memory in this host's Honcho.
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent/matrix.nix")
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent/honcho.nix")
+    (configLib.relativeToRoot "modules/nixos/services/artifacts")
     # Hermes publishes with `artifact publish`, to artifacts.vela.<domain>
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent/artifacts.nix")
     # The toolbar's Share: temporary public links for someone off the tailnet

@@ -3,6 +3,7 @@
 #
 #   https://hermes-heike.<tailnet>         Hermes's web app: chat and screen
 #   https://hermes-heike.<tailnet>:8443    Executor (first visit: /?_token=<token>)
+#   https://hermes-heike.<tailnet>:8444    what Hermes publishes (guest-artifacts.nix)
 #
 # The root filesystem is a tmpfs; everything kept is in /var, on a volume. Log
 # in from vela: ssh root@10.233.1.2.
@@ -31,6 +32,7 @@ in
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent")
     (configLib.relativeToRoot "modules/nixos/services/hermes-agent/desktop.nix")
     (configLib.relativeToRoot "modules/nixos/services/executor/service.nix")
+    ./guest-artifacts.nix
   ];
 
   microvm = {

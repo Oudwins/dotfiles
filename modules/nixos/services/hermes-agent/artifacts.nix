@@ -36,7 +36,7 @@ let
   inherit (config.services.hermes-agent) user group;
 in
 {
-  imports = [ (configLib.relativeToRoot "modules/nixos/services/artifacts") ];
+  imports = [ (configLib.relativeToRoot "modules/nixos/services/artifacts/service.nix") ];
 
   sops.templates."hermes-artifacts-auth.conf" = {
     owner = config.services.nginx.user;
