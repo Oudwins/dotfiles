@@ -400,6 +400,7 @@ pkgs.testers.runNixOSTest {
   nodes.machine = {
     imports = [
       ../modules/shared/my.nix
+      ../modules/shared/dashboard
       ../modules/nixos/services/artifacts/sharing.nix
       flake.inputs.sops-nix.nixosModules.sops
     ];

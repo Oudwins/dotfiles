@@ -55,6 +55,8 @@ pkgs.testers.runNixOSTest {
   nodes.machine = {
     imports = [
       ../modules/shared/my.nix
+      ../modules/shared/dashboard
+      ../modules/nixos/services/artifacts
       ../modules/nixos/services/hermes-agent/artifacts.nix
       flake.inputs.hermes-agent.nixosModules.default
       flake.inputs.sops-nix.nixosModules.sops
