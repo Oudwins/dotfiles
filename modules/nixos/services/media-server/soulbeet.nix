@@ -14,7 +14,7 @@ let
   sso = config.my.sso.enabledFor "soulbeet";
   port = "8791";
   state = "/var/lib/soulbeet";
-  credentials = config.sops.secrets."soulbeet/login".path or "/etc/soulbeet.json";
+  adminPassword = "admin-password:${config.sops.secrets."soulbeet/admin_password".path}";
   queue = "/var/lib/soulbeet-queue";
   # The browser still passes SSO for /oauth/authorize and the consent form.
   clientRoutes = map (path: "= ${path}") [
@@ -74,12 +74,13 @@ in
       "${completed}:/downloads"
       "${overlay}:/config/overlay.yaml:ro"
     ];
-    environmentFiles = [ "/run/soulbeet/slskd.env" ];
+    environmentFiles = [ config.sops.templates."slskd-api.env".path ];
     environment = {
       IP = "127.0.0.1";
       PORT = port;
       MCP = "on";
       REGISTRATION = "admin";
+      SLSKD_URL = "http://127.0.0.1:${slskd.environment.SLSKD_HTTP_PORT}";
       TRUST_PROXY_HEADERS = "false";
       NAVIDROME_URL = "http://127.0.0.1:${toString navidrome.settings.Port}";
       NAVIDROME_MUSIC_PATH = "/music";
@@ -88,16 +89,56 @@ in
     // lib.optionalAttrs sso { PUBLIC_URL = "https://${host}"; };
   };
 
+  # Soulbeet links accounts on first login when both credentials match.
+  systemd.services.navidrome-soulbeet = {
+    description = "Provision the Navidrome listener for Soulbeet";
+    after = [ "navidrome.service" ];
+    requires = [ "navidrome.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      User = navidrome.user;
+      Group = navidrome.group;
+      LoadCredential = adminPassword;
+    };
+    environment = {
+      ND_DATAFOLDER = config.systemd.services.navidrome.serviceConfig.WorkingDirectory;
+      ND_MUSICFOLDER = music;
+    };
+    path = [
+      pkgs.curl
+      pkgs.jq
+      pkgs.util-linux
+    ];
+    script = ''
+      set -euo pipefail
+      url=${soulbeet.environment.NAVIDROME_URL}
+      password="$CREDENTIALS_DIRECTORY/admin-password"
+      [[ -s "$password" && "$(<"$password")" != admin ]]
+      curl -fsS --retry-connrefused --retry 5 "$url/app/" >/dev/null
+      users=$(${lib.getExe navidrome.finalPackage} -n user list -f json)
+      endpoint=login
+      if jq -e 'length == 0' <<< "$users" >/dev/null; then
+        endpoint=createAdmin
+      elif ! jq -e 'any(.[]; (.username | ascii_downcase) == "admin")' <<< "$users" >/dev/null; then
+        # Navidrome requires a terminal and asks for the password twice.
+        printf '%s\n' "$(<"$password")" "$(<"$password")" |
+          SHELL=${pkgs.runtimeShell} script -qec '${lib.getExe navidrome.finalPackage} -n user create --username admin --admin' --echo never /dev/null >/dev/null
+      fi
+      # Verify existing accounts without changing their password or privileges.
+      jq -n --rawfile password "$password" '{username:"admin", password:($password | rtrimstr("\n"))}' |
+        curl -fsS -H 'Content-Type: application/json' --data-binary @- "$url/auth/$endpoint" |
+        jq -e '.isAdmin == true' >/dev/null
+    '';
+  };
+
   systemd.services.soulbeet = {
+    requires = [ "navidrome-soulbeet.service" ];
     after = [
-      "navidrome.service"
+      "navidrome-soulbeet.service"
       "slskd.service"
     ];
     serviceConfig = {
-      LoadCredential = "admin-password:${config.sops.secrets."soulbeet/admin_password".path}";
-      RuntimeDirectory = "soulbeet";
-      RuntimeDirectoryMode = "0700";
-      EnvironmentFile = map (path: "-${path}") slskd.environmentFiles;
+      LoadCredential = adminPassword;
     };
     preStart = ''
       set -euo pipefail
@@ -116,13 +157,6 @@ in
         trap - EXIT
         install -m 0600 /dev/null ${state}/.admin-initialized
       fi
-
-      # Keep the Soulseek password and slskd web credentials out of the container.
-      {
-        if [[ -n "''${SLSKD_API_KEY:-}" ]]; then
-          printf 'SLSKD_URL=http://127.0.0.1:${slskd.environment.SLSKD_HTTP_PORT}\nSLSKD_API_KEY=%s\n' "$SLSKD_API_KEY"
-        fi
-      } > /run/soulbeet/slskd.env
     '';
   };
 
@@ -155,13 +189,12 @@ in
   systemd.services.soulbeet-import = {
     description = "Submit Lidarr albums to Soulbeet for in-place tagging";
     after = [ "soulbeet.service" ];
-    unitConfig.ConditionPathExists = credentials;
     serviceConfig = {
       Type = "oneshot";
       User = user;
       Group = group;
       WorkingDirectory = queue;
-      LoadCredential = "login:${credentials}";
+      LoadCredential = adminPassword;
       ExecStart = "${pkgs.soulbeet-tag}/bin/soulbeet-tag";
     };
     environment = {

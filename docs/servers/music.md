@@ -11,34 +11,29 @@ Soulbeet share the same slskd instance through Gluetun.
    management dashboard with SSO access to `soulbeet`. On `faker`, run
    `ssh -N -L 8791:127.0.0.1:8791 faker` and open <http://127.0.0.1:8791>.
 2. Sign in as `admin` with the host's `soulbeet/admin_password` from SOPS.
-   The first start sets this password in an isolated container before the
-   web service starts. A failed setup blocks startup. Restarts and changes
-   to this secret leave an existing password alone. SSO protects the
-   website and Soulbeet manages its own sessions and MCP consent.
-3. In **Settings → My Library**, set the personal folder to `/music`
-   before linking Navidrome. This is the existing library root. Keeping it
-   as one folder avoids creating overlapping libraries. Choose **Tag In-Place**
-   for existing Lidarr albums. **Tag & Organize** can move them.
-4. Under **Settings → Account**, connect the Navidrome account with the
-   same username. Once linked, use the Navidrome password to sign in.
-   Use a Navidrome admin for immediate scans. Keep Discovery,
-   automatic FLAC upgrades and one-star deletion off. Under **Connections**,
-   use Soulseek as the only download source.
-5. For automatic Lidarr tagging, supply the linked account's login as
-   `soulbeet/login` in the host's encrypted SOPS YAML and declare
-   `sops.secrets."soulbeet/login" = { };` in its Nix configuration.
-   Alternatively use a root-only `/etc/soulbeet.json` with mode `0600`.
-   Both expect the same JSON object.
+   This dedicated Navidrome account owns the imported playlists. Other
+   listeners can play the music and see playlists you make public.
+   SSO protects the website where enabled. Soulbeet manages its sessions
+   and MCP consent.
 
-   ```json
-   {"username":"admin","password":"<linked Navidrome password>"}
-   ```
+Nix creates the Navidrome admin if missing. It verifies an existing
+`admin` and stops Soulbeet startup if the password or privileges don't
+match. It leaves all existing Navidrome accounts unchanged. On first
+start an isolated Soulbeet container sets the same password and selects
+`/music` before connecting to Navidrome. The import timer signs in and
+links the accounts automatically within a minute. It also disables
+Discovery and automatic upgrades. Systemd delivers the password through
+`LoadCredential` to each job. No separate login file is needed.
 
-   Run `sudo systemctl start soulbeet-import.service` after adding the
-   credential. Systemd passes it to the worker through `LoadCredential`.
-   Without it, Lidarr events wait on disk and manual imports remain available.
-   The worker disables Discovery and automatic upgrades on setup and when
-   processing imports. Back up `/var/lib/soulbeet` including `secret.key`.
+Keep the personal library at `/music` to avoid overlapping libraries.
+Use **Tag In-Place** for Lidarr albums. **Tag & Organize** can move them.
+Keep one-star deletion off and use Soulseek as the only download source.
+Back up `/var/lib/soulbeet` including `secret.key`.
+
+To rotate the linked login, change the password in Navidrome and update
+`soulbeet/admin_password` in the same host's SOPS file before redeploying.
+Sign in to Soulbeet with the new password. Changing SOPS alone never
+resets a live password.
 
 ## Import a playlist
 
@@ -65,23 +60,19 @@ and exact copies of long playlists are outside this workflow.
   managing library files**. This also permits moves and deletions. Limit
   the tools exposed to the agent in your MCP client.
 
-## Enable Soulseek on one host
+## Soulseek and slskd credentials
 
-Supply `slskd/env_file` in the host's encrypted SOPS YAML and declare
-`sops.secrets."slskd/env_file" = { };` or install a root-only
-`/etc/slskd.env` with mode `0600`. Use unquoted values without backslashes
-or surrounding whitespace so Docker and systemd read them alike.
+Each host has its own generated `soulseek/username` and
+`soulseek/password` in SOPS. On deployment slskd attempts to sign in
+through Gluetun, registering the name on first use. To use an existing
+account, replace these values before deployment. Use single-line values
+without quotes and a different account on each concurrent host.
 
-```dotenv
-SLSKD_SLSK_USERNAME=<Soulseek username>
-SLSKD_SLSK_PASSWORD=<Soulseek password>
-SLSKD_USERNAME=<slskd web username>
-SLSKD_PASSWORD=<slskd web password>
-SLSKD_API_KEY=<random API key, e.g. 32 random bytes encoded as hex>
-```
+The slskd web login is `admin` with `slskd/web_password`. Its API listens
+on loopback port 5030. SOPS renders a separate environment file with only
+`slskd/api_key` for the two clients. Lidarr generates its own API key
+locally and the setup job reads it directly from Lidarr's configuration.
 
-Without this file slskd stays off. Use separate Soulseek accounts if both
-hosts run concurrently. The slskd API listens on loopback port 5030.
 No library directories are shared with peers and no incoming peer port
 is forwarded. Completed downloads have no age-based cleanup so files waiting
 for review survive. Check disk usage and discard unwanted downloads in Soulbeet.

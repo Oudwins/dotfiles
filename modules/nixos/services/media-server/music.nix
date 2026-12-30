@@ -8,7 +8,7 @@ let
   inherit (lidarr) user group dataDir;
   music = config.services.navidrome.settings.MusicFolder;
   downloads = "${config.my.services.baseDataDir}/media/soulseek";
-  slskdEnv = config.sops.secrets."slskd/env_file".path or "/etc/slskd.env";
+  slskdKey = config.sops.templates."slskd-api.env".path;
   slskdPort = "5030";
 
   tubifarry = pkgs.fetchurl {
@@ -17,6 +17,31 @@ let
   };
 in
 {
+  sops.secrets = {
+    "soulseek/username" = { };
+    "soulseek/password" = { };
+    "slskd/web_password" = { };
+    "slskd/api_key" = { };
+  };
+  sops.templates = {
+    "slskd.env" = {
+      restartUnits = [ "slskd.service" ];
+      content = ''
+        SLSKD_SLSK_USERNAME=${config.sops.placeholder."soulseek/username"}
+        SLSKD_SLSK_PASSWORD=${config.sops.placeholder."soulseek/password"}
+        SLSKD_PASSWORD=${config.sops.placeholder."slskd/web_password"}
+      '';
+    };
+    # Lidarr and Soulbeet need only the API key.
+    "slskd-api.env" = {
+      restartUnits = [
+        "slskd.service"
+        "soulbeet.service"
+      ];
+      content = "SLSKD_API_KEY=${config.sops.placeholder."slskd/api_key"}";
+    };
+  };
+
   systemd.tmpfiles.rules = [
     "d ${music}/Albums 2775 ${user} ${group} -"
     "d /var/lib/slskd 0700 torrenter ${group} -"
@@ -38,8 +63,12 @@ in
         "/var/lib/slskd:/app"
         "${downloads}:${downloads}"
       ];
-      environmentFiles = [ slskdEnv ];
+      environmentFiles = [
+        config.sops.templates."slskd.env".path
+        slskdKey
+      ];
       environment = {
+        SLSKD_USERNAME = "admin";
         SLSKD_HTTP_PORT = slskdPort;
         SLSKD_DOWNLOADS_DIR = "${downloads}/complete";
         SLSKD_INCOMPLETE_DIR = "${downloads}/incomplete";
@@ -49,7 +78,6 @@ in
       };
     };
   };
-  systemd.services.slskd.unitConfig.ConditionPathExists = slskdEnv;
 
   # Tubifarry's updater expects writable files. Restore the pin on every start.
   systemd.services.lidarr.preStart = ''
@@ -74,7 +102,7 @@ in
       Type = "oneshot";
       User = user;
       Group = group;
-      EnvironmentFile = "-${slskdEnv}";
+      EnvironmentFile = slskdKey;
       Restart = "on-failure";
       RestartSec = 20;
     };
@@ -117,10 +145,8 @@ in
           api rootfolder --data-binary @- >/dev/null
       fi
       register notification CustomScript Soulbeet
-      if [[ -n "''${SLSKD_API_KEY:-}" ]]; then
-        register downloadclient SlskdClient Soulseek
-        register indexer SlskdIndexer Soulseek
-      fi
+      register downloadclient SlskdClient Soulseek
+      register indexer SlskdIndexer Soulseek
     '';
   };
 }

@@ -605,6 +605,8 @@ in
       #forceSSL = true;
       useACMEHost = "${config.my.server.location}.${config.my.domain}";
       addSSL = true;
+      # Only the local provisioning job can claim a new Navidrome database.
+      locations."= /auth/createAdmin".return = "403";
       locations."= /openapi.json" = {
         alias = navidromeOpenapi;
         extraConfig = "default_type application/json;";

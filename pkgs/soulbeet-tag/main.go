@@ -84,7 +84,24 @@ func (a *api) call(path string, input, output any) error {
 	return json.NewDecoder(resp.Body).Decode(output)
 }
 
-func (s *api) setup(login json.RawMessage) error {
+type login struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+func adminLogin(input io.Reader) (login, error) {
+	raw, err := io.ReadAll(input)
+	if err != nil {
+		return login{}, err
+	}
+	password := strings.TrimRight(string(raw), "\r\n")
+	if password == "" || password == "admin" {
+		return login{}, errors.New("invalid Soulbeet admin password")
+	}
+	return login{"admin", password}, nil
+}
+
+func (s *api) setup(login login) error {
 	var account struct {
 		Status string `json:"navidrome_status"`
 		Change bool   `json:"password_change_required"`
@@ -93,7 +110,7 @@ func (s *api) setup(login json.RawMessage) error {
 		return err
 	}
 	if account.Change || account.Status != "Connected" {
-		return errors.New("finish Soulbeet password setup and link the matching Navidrome login")
+		return errors.New("Soulbeet admin is not linked to Navidrome, check the SOPS password")
 	}
 	var folder struct{ Path string }
 	if err := s.call("/api/folder", nil, &folder); err != nil {
@@ -139,7 +156,7 @@ func (e event) matches(root string, songs []song) bool {
 
 // In-place imports skip paths already in Beets. Look up a replacement by its
 // exact Navidrome path, then ask Soulbeet to rematch that album without moving it.
-func (s *api) rematch(login json.RawMessage, path string, e event) error {
+func (s *api) rematch(login login, path string, e event) error {
 	nd := api{os.Getenv("NAVIDROME_URL"), http.Header{}}
 	var session struct{ Token string }
 	if err := nd.call("/auth/login", login, &session); err != nil {
@@ -192,7 +209,12 @@ func run() error {
 	if len(files) == 0 && setupErr == nil {
 		return nil
 	}
-	login, err := os.ReadFile(filepath.Join(os.Getenv("CREDENTIALS_DIRECTORY"), "login"))
+	password, err := os.Open(filepath.Join(os.Getenv("CREDENTIALS_DIRECTORY"), "admin-password"))
+	if err != nil {
+		return err
+	}
+	defer password.Close()
+	login, err := adminLogin(password)
 	if err != nil {
 		return err
 	}
@@ -300,29 +322,31 @@ func (s *api) initAdmin(input io.Reader) error {
 		}
 		time.Sleep(time.Second)
 	}
-	if s.call(discovery, nil, nil) == nil {
-		return nil
-	}
-	var account struct {
-		Change bool `json:"password_change_required"`
-	}
-	const seed = "admin"
-	if err := s.call("/api/auth/login", map[string]string{"username": seed, "password": seed}, &account); err != nil {
-		return err
-	}
-	if !account.Change {
-		return errors.New("Soulbeet did not request a first-run password change")
-	}
-	raw, err := io.ReadAll(input)
+	admin, err := adminLogin(input)
 	if err != nil {
 		return err
 	}
-	password := strings.TrimRight(string(raw), "\r\n")
-	if password == "" || password == seed {
-		return errors.New("invalid initial Soulbeet admin password")
+	if s.call(discovery, nil, nil) != nil {
+		var account struct {
+			Change bool `json:"password_change_required"`
+		}
+		const seed = "admin"
+		if err := s.call("/api/auth/login", login{seed, seed}, &account); err != nil {
+			return err
+		}
+		if !account.Change {
+			return errors.New("Soulbeet did not request a first-run password change")
+		}
+		change := map[string]string{"current_password": seed, "password": admin.Password}
+		if err := s.call("/api/users/password", change, nil); err != nil {
+			return err
+		}
+	} else if err := s.call("/api/auth/login", admin, nil); err != nil {
+		// Recover an interrupted setup without resetting an existing password.
+		return err
 	}
-	change := map[string]string{"current_password": seed, "password": password}
-	if err := s.call("/api/users/password", change, nil); err != nil {
+	// Set the library before the first linked login can sync /music/admin.
+	if err := s.call("/api/folders", map[string]string{"name": "Music", "path": "/music"}, nil); err != nil {
 		return err
 	}
 	return s.call(discovery, nil, nil)
