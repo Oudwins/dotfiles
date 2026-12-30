@@ -27,6 +27,7 @@ in
       storage = "file_storage";
       priority = "debug";
       all = true; # or lines over 4 KB lose their text
+      convert_message_bytes = true; # or colored lines arrive as lists of numbers
       operators = [
         {
           type = "severity_parser";
@@ -59,10 +60,12 @@ in
 
     exporters."otlp_http/logs" = {
       endpoint = "${config.my.telemetry.url}/otlp";
-      retry_on_failure.max_elapsed_time = 0; # never give up
+      retry_on_failure.max_elapsed_time = 0; # keep retrying
       sending_queue = {
         storage = "file_storage";
         # In order: Loki rejects lines over an hour older than their stream's newest.
+        # A restart puts the batch being sent last, so in a longer outage it loses
+        # that one, up to 100 lines.
         num_consumers = 1;
         # Log lines, a day or more of them. Once full, it stops reading the journal
         # instead of dropping logs, but restarting the collector then loses a few.

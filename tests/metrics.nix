@@ -139,6 +139,8 @@ pkgs.testers.runNixOSTest {
         wait_for_log('{host_name="agent", service_name="run-*.service"}', "from a transient unit")
         agent.succeed("logger --size 8192 \"$(printf %5000s | tr ' ' x) end of a long line\"")
         wait_for_log('{host_name="agent"}', "end of a long line")
+        agent.succeed("printf '\\033[31min color\\033[0m\\n' | systemd-cat")
+        wait_for_log('{host_name="agent"}', "in color")
         agent.succeed("echo from the kernel > /dev/kmsg")
         wait_for_log('{host_name="agent", service_name="kernel"}', "from the kernel")
         server.succeed("logger from the server itself")

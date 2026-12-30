@@ -32,10 +32,11 @@ in
 
     exporters."otlp_http/metrics" = {
       endpoint = "${config.my.telemetry.url}/api/v1/otlp";
-      retry_on_failure.max_elapsed_time = 0; # never give up
+      retry_on_failure.max_elapsed_time = 0; # keep retrying
       sending_queue = {
         storage = "file_storage";
-        # Prometheus rejects samples that arrive out of order.
+        # Prometheus rejects samples that arrive out of order. A restart during an
+        # outage puts the scrape being sent last, which loses that one.
         num_consumers = 1;
       };
     };
