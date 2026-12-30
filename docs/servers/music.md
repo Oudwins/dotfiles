@@ -39,9 +39,13 @@ Run `just secrets-push` and deploy. The `navidrome-soulbeet` setup job runs
 at boot and when the users secret changes. It creates missing accounts
 as regular users. Existing usernames keep their IDs,
 passwords, privileges, playlists and history. The initial password applies
-only on creation. A changed username creates a separate account. To retire
-an account, remove its entry before deleting it in Navidrome.
-Removing an entry alone leaves the account active.
+only on creation. A changed username creates a separate account.
+
+To retire a listener, remove their SOPS entry and deploy first so setup
+won't recreate the account. Delete the user in Navidrome, then sign in as
+a Soulbeet admin and delete them under **Settings → Users & Libraries**.
+Deleting only the Navidrome user leaves the Soulbeet account and its MCP
+grants in place. Keep the listener's import folder for shared playback.
 
 Soulbeet 1.0.1 replaces a listener's access to the default library with
 their personal library if the default is their only assignment. Setup

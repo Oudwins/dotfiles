@@ -79,6 +79,9 @@ in
     };
   };
 
+  # Gluetun's network namespace may still be starting when Docker runs slskd.
+  systemd.services.slskd.serviceConfig.RestartSec = 5;
+
   # Install Tubifarry if missing and preserve its own updates across restarts.
   systemd.services.lidarr.preStart = ''
     dir="${dataDir}/plugins/TypNull/Tubifarry"

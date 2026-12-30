@@ -84,10 +84,7 @@ in
   ];
 
   # Imports have the same absolute paths in both services, outside Library 1.
-  systemd.services.navidrome.serviceConfig = {
-    BindReadOnlyPaths = [ "${imports}:/listeners" ];
-    ReadOnlyPaths = [ imports ];
-  };
+  systemd.services.navidrome.serviceConfig.BindReadOnlyPaths = [ "${imports}:/listeners" ];
 
   virtualisation.oci-containers.containers.soulbeet = {
     image = "docccccc/soulbeet:1.0.1-full";
