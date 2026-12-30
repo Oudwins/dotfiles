@@ -88,6 +88,10 @@
 
 		"tag:personal": ["autogroup:admin"],
 		"tag:idp":      ["autogroup:admin"],
+
+		// Hermes VMs (hosts/vela/hermes-vms), each shared with its user. No
+		// grant has the tag as src, so they can't connect to anything.
+		"tag:hermes": ["autogroup:admin"],
 	},
 
 	// Every advertised exit node is approved: NixOS hosts advertise one only
@@ -134,6 +138,10 @@
 			"src":    "tag:personal",
 			"accept": ["vela:443"],
 			"deny":   ["vela:22"],
+		},
+		{
+			"src":  "tag:hermes",
+			"deny": ["vela:22", "vela:443", "tag:personal:22", "tag:idp:443"],
 		},
 	],
 }
