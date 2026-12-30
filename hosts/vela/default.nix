@@ -55,7 +55,8 @@
     ./cameras.nix
     ./clips.nix
     ./backups.nix
-    ./hermes-vms/network.nix
+    # hermes-heike: a second Hermes, in a VM that can't reach this machine
+    ./hermes-vms
     inputs.hermes-agent.nixosModules.default
   ];
 

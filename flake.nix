@@ -52,6 +52,11 @@
       inputs.nixpkgs.follows = "nixos-unstable";
     };
     hermes-agent.url = "github:NousResearch/hermes-agent/v0.23.3";
+    # VMs declared in a host's config (vela's hermes-heike)
+    microvm = {
+      url = "github:microvm-nix/microvm.nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     # Keeps its own nixpkgs: its pnpm dependency hash is tied to that pnpm.
     clips.url = "github:Oudwins/clips";
     # Keeps its own nixpkgs: its pnpm dependency hash is tied to that pnpm.
