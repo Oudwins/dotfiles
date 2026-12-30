@@ -129,13 +129,34 @@ Soulbeet seeds the slskd connection once. After rotating the key, update
 **Settings → Connections** and both **Soulseek** entries in Lidarr.
 Leave Tubifarry's **Inclusive** option off so it ignores unrelated transfers.
 
+## Audio quality
+
+Lidarr applies the **High quality lossy** profile to every root folder
+and existing artist during setup. It prefers MP3 320 or V0, AAC 256, 320
+or VBR, and Vorbis Q6–Q10. Lidarr 3.1.6 also classifies Opus in Vorbis
+tiers, so a recognized 192 kbps Opus file qualifies as Q6. There is no
+separate Opus quality in this version. Ordinary FLAC and ALAC are fallbacks.
+The profile excludes 24-bit formats and disables automatic upgrades.
+Change the lists in `LIDARR_QUALITY` in `music.nix` to adjust the policy.
+
+Soulbeet handles playlist imports separately. It can still select a FLAC
+file on the first import. Automatic FLAC upgrades start **Off** for new
+listeners and reset to **Off** on each Soulbeet restart. A manual upgrade
+is still possible. Neither setup step converts existing audio.
+
+Soulbeet 1.0.1 only exposes quality preferences through each user's login.
+Before launching the container, Nix applies the preference to the offline
+SQLite database and installs the `nix_listener_quality` trigger for new
+accounts. Check the settings schema and application defaults before
+upgrading the image. Back up the Soulbeet data directory first.
+
 ## Lidarr tagging
 
 The setup job adds missing **Soulseek** indexer and download client entries
-and a **Soulbeet** Connect script. A fresh library uses the first quality and
-metadata profiles and enables **Rename Tracks**. Keep the root at
-`Music/Albums`, use one directory per album and disable **Write Audio Tags**.
-Existing roots and naming settings are preserved.
+and a **Soulbeet** Connect script. It enables **Rename Tracks** and disables
+**Write Audio Tags**. A fresh library uses `Music/Albums` and the first
+metadata profile. Existing root paths and naming templates stay in place.
+Use one directory per album under `Music/Albums` for the tagging worker.
 
 The worker runs a minute after boot and then an hour after each run ends.
 It submits at most one artist from `/var/lib/soulbeet-queue` per run.

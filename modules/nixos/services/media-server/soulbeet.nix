@@ -43,6 +43,30 @@ let
       duplicate_action = "skip";
     };
   };
+  # Soulbeet 1.0.1 reads application defaults until the first settings write.
+  # Preserve the defaults that differ from SQLite's when creating that row.
+  seedSettings = ''
+    INSERT INTO user_settings (
+      user_id, archival_upgrade_mode, last_search_type, discovery_enabled,
+      discovery_skip_live_recordings, external_rating_sync_enabled,
+      discovery_track_count, discovery_lifetime_days, discovery_playlist_name
+    )
+    SELECT id, 'off', 'album', 1, 1, 0,
+      '{"Conservative":10,"Balanced":10,"Adventurous":10}',
+      '{"Conservative":7,"Balanced":7,"Adventurous":7}',
+      '{"Conservative":"Comfort Zone","Balanced":"Fresh Picks","Adventurous":"Deep Cuts"}'
+    FROM users WHERE NOT EXISTS (SELECT 1 FROM user_settings WHERE user_id = users.id)
+  '';
+  qualitySettings = pkgs.writeText "soulbeet-quality.sql" ''
+    BEGIN IMMEDIATE;
+    UPDATE user_settings SET archival_upgrade_mode = 'off' WHERE archival_upgrade_mode != 'off';
+    ${seedSettings};
+    DROP TRIGGER IF EXISTS nix_listener_quality;
+    CREATE TRIGGER nix_listener_quality AFTER INSERT ON users BEGIN
+      ${seedSettings} AND id = NEW.id;
+    END;
+    COMMIT;
+  '';
 in
 {
   sops.secrets."soulbeet/admin_password" = { };
@@ -126,6 +150,11 @@ in
     ];
     serviceConfig = {
       LoadCredential = adminPassword;
+      # Wait for the OCI module to remove any stale container before opening
+      # the database as its owner.
+      ExecStartPre = lib.mkAfter [
+        "${pkgs.util-linux}/bin/setpriv --reuid=${user} --regid=${group} --clear-groups ${pkgs.sqlite}/bin/sqlite3 -bail ${state}/soulbeet.db '.read ${qualitySettings}'"
+      ];
     };
     preStart = ''
       set -euo pipefail

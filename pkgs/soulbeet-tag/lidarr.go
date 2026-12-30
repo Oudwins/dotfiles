@@ -22,7 +22,7 @@ func provisionLidarr() error {
 	}
 	l := api{os.Getenv("LIDARR_URL") + "/api/v1", http.Header{}}
 	l.header.Set("X-Api-Key", config.APIKey)
-	if err := l.seedRoot(); err != nil {
+	if err := l.configureLibrary(); err != nil {
 		return err
 	}
 	if err := l.register("/notification", "CustomScript", "Soulbeet", map[string]string{
@@ -35,37 +35,6 @@ func provisionLidarr() error {
 		return err
 	}
 	return l.register("/indexer", "SlskdIndexer", "Soulseek", fields)
-}
-
-func (l *api) seedRoot() error {
-	var roots []struct{}
-	if err := l.call("/rootfolder", nil, &roots); err != nil || len(roots) > 0 {
-		return err
-	}
-	root := map[string]any{"name": "Albums", "path": filepath.Join(os.Getenv("MUSIC_ROOT"), "Albums")}
-	for path, field := range map[string]string{
-		"/qualityprofile":  "defaultQualityProfileId",
-		"/metadataprofile": "defaultMetadataProfileId",
-	} {
-		var profiles []struct{ ID int }
-		if err := l.call(path, nil, &profiles); err != nil {
-			return err
-		}
-		if len(profiles) == 0 {
-			return fmt.Errorf("no profiles returned by Lidarr %s", path)
-		}
-		root[field] = profiles[0].ID
-	}
-	// The default templates put each release in a separate folder for Beets.
-	var naming map[string]any
-	if err := l.call("/config/naming", nil, &naming); err != nil {
-		return err
-	}
-	naming["renameTracks"] = true
-	if err := l.request(http.MethodPut, fmt.Sprint("/config/naming/", naming["id"]), naming, nil); err != nil {
-		return err
-	}
-	return l.call("/rootfolder", root, nil)
 }
 
 // Start from the installed plugin's schema and leave existing UI edits alone.
@@ -111,4 +80,73 @@ func (l *api) register(path, implementation, name string, fields map[string]stri
 		return l.call(path, schema, nil)
 	}
 	return fmt.Errorf("missing Lidarr schema for %s", implementation)
+}
+
+func (l *api) configureLibrary() error {
+	quality, err := l.qualityProfile()
+	if err != nil {
+		return err
+	}
+	// Keep releases in their own folders and let Soulbeet write the tags.
+	if err := l.setting("/config/naming", "renameTracks", true); err != nil {
+		return err
+	}
+	if err := l.setting("/config/metadataprovider", "writeAudioTags", "no"); err != nil {
+		return err
+	}
+
+	var roots []map[string]any
+	if err := l.call("/rootfolder", nil, &roots); err != nil {
+		return err
+	}
+	if len(roots) == 0 {
+		var metadata []struct{ ID int }
+		if err := l.call("/metadataprofile", nil, &metadata); err != nil {
+			return err
+		}
+		if len(metadata) == 0 {
+			return errors.New("no Lidarr metadata profiles")
+		}
+		root := map[string]any{
+			"name": "Albums", "path": filepath.Join(os.Getenv("MUSIC_ROOT"), "Albums"),
+			"defaultQualityProfileId": quality, "defaultMetadataProfileId": metadata[0].ID,
+		}
+		return l.call("/rootfolder", root, nil)
+	}
+	for _, root := range roots {
+		if root["defaultQualityProfileId"] != float64(quality) {
+			root["defaultQualityProfileId"] = quality
+			if err := l.request(http.MethodPut, fmt.Sprint("/rootfolder/", root["id"]), root, nil); err != nil {
+				return err
+			}
+		}
+	}
+
+	// Changing root defaults alone leaves existing artists on their old profiles.
+	var artists []struct{ ID, QualityProfileID int }
+	if err := l.call("/artist", nil, &artists); err != nil {
+		return err
+	}
+	var ids []int
+	for _, artist := range artists {
+		if artist.QualityProfileID != quality {
+			ids = append(ids, artist.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	return l.request(http.MethodPut, "/artist/editor", map[string]any{"artistIds": ids, "qualityProfileId": quality}, nil)
+}
+
+func (l *api) setting(path, key string, value any) error {
+	var config map[string]any
+	if err := l.call(path, nil, &config); err != nil {
+		return err
+	}
+	if config[key] == value {
+		return nil
+	}
+	config[key] = value
+	return l.request(http.MethodPut, fmt.Sprint(path, "/", config["id"]), config, nil)
 }

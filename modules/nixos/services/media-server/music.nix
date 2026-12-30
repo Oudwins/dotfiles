@@ -89,7 +89,7 @@ in
   '';
 
   systemd.services.lidarr-music = {
-    description = "Register Soulbeet and Tubifarry providers in Lidarr";
+    description = "Configure Lidarr quality, tagging and music providers";
     wantedBy = [ "multi-user.target" ];
     after = [
       "lidarr.service"
@@ -99,6 +99,25 @@ in
     environment = {
       LIDARR_CONFIG = "${dataDir}/config.xml";
       LIDARR_URL = "http://127.0.0.1:${toString lidarr.settings.server.port}";
+      LIDARR_QUALITY = builtins.toJSON {
+        preferred = [
+          "MP3-320"
+          "MP3-VBR-V0"
+          "AAC-256"
+          "AAC-320"
+          "AAC-VBR"
+          # Lidarr also classifies Opus by these Vorbis bitrate tiers.
+          "OGG Vorbis Q6"
+          "OGG Vorbis Q7"
+          "OGG Vorbis Q8"
+          "OGG Vorbis Q9"
+          "OGG Vorbis Q10"
+        ];
+        fallback = [
+          "FLAC"
+          "ALAC"
+        ];
+      };
       SLSKD_URL = "http://127.0.0.1:${slskdPort}";
       MUSIC_ROOT = music;
     };
