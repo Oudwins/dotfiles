@@ -51,7 +51,8 @@ in
     "d ${state} 0700 ${user} ${group} -"
     "d ${queue} 0700 ${user} ${group} -"
     "d ${imports} 2750 ${user} ${group} -"
-    "a+ ${imports} - - - - d:u:${navidrome.user}:r-x"
+    # Provisioning creates folders as Navidrome. Soulbeet writes as Lidarr.
+    "a+ ${imports} - - - - u:${navidrome.user}:rwx,d:u:${user}:rwx,d:u:${navidrome.user}:r-x"
     # Docker uses a numeric UID. The host's media group has a dynamic GID.
     "a+ ${music} - - - - u:${user}:rwx"
     "a+ ${completed} - - - - u:${user}:rwx,d:u:${user}:rwx"
@@ -59,7 +60,10 @@ in
   ];
 
   # Imports have the same absolute paths in both services, outside Library 1.
-  systemd.services.navidrome.serviceConfig.BindReadOnlyPaths = [ "${imports}:/listeners" ];
+  systemd.services.navidrome.serviceConfig = {
+    BindReadOnlyPaths = [ "${imports}:/listeners" ];
+    ReadOnlyPaths = [ imports ];
+  };
 
   virtualisation.oci-containers.containers.soulbeet = {
     image = "docccccc/soulbeet:1.0.1-full";
@@ -88,72 +92,29 @@ in
     // lib.optionalAttrs sso { PUBLIC_URL = "https://${host}"; };
   };
 
-  # Soulbeet links accounts on first login when both credentials match.
+  # Seed accounts and library access before Soulbeet handles first sign-ins.
   systemd.services.navidrome-soulbeet = {
-    description = "Provision the Navidrome automation admin for Soulbeet";
+    description = "Provision Navidrome accounts and shared music libraries";
     after = [ "navidrome.service" ];
     requires = [ "navidrome.service" ];
+    path = [
+      navidrome.finalPackage
+      pkgs.util-linux
+    ];
+    environment = {
+      inherit (soulbeet.environment) NAVIDROME_URL;
+      ND_DATAFOLDER = config.systemd.services.navidrome.serviceConfig.WorkingDirectory;
+      ND_MUSICFOLDER = music;
+      IMPORTS_ROOT = imports;
+      SHELL = pkgs.runtimeShell;
+    };
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
       User = navidrome.user;
       Group = navidrome.group;
-      LoadCredential = adminPassword;
-    };
-    environment = {
-      ND_DATAFOLDER = config.systemd.services.navidrome.serviceConfig.WorkingDirectory;
-      ND_MUSICFOLDER = music;
-    };
-    path = [
-      pkgs.curl
-      pkgs.jq
-      pkgs.util-linux
-    ];
-    script = ''
-      set -euo pipefail
-      url=${soulbeet.environment.NAVIDROME_URL}
-      password="$CREDENTIALS_DIRECTORY/admin-password"
-      [[ -s "$password" && "$(<"$password")" != admin ]]
-      curl -fsS --retry-connrefused --retry 5 "$url/app/" >/dev/null
-      users=$(${lib.getExe navidrome.finalPackage} -n user list -f json)
-      endpoint=login
-      if jq -e 'length == 0' <<< "$users" >/dev/null; then
-        endpoint=createAdmin
-      elif ! jq -e 'any(.[]; (.username | ascii_downcase) == "admin")' <<< "$users" >/dev/null; then
-        # Navidrome requires a terminal and asks for the password twice.
-        printf '%s\n' "$(<"$password")" "$(<"$password")" |
-          SHELL=${pkgs.runtimeShell} script -qec '${lib.getExe navidrome.finalPackage} -n user create --username admin --admin' --echo never /dev/null >/dev/null
-      fi
-      # Verify existing accounts without changing their password or privileges.
-      jq -n --rawfile password "$password" '{username:"admin", password:($password | rtrimstr("\n"))}' |
-        curl -fsS -H 'Content-Type: application/json' --data-binary @- "$url/auth/$endpoint" |
-        jq -e '.isAdmin == true' >/dev/null
-    '';
-  };
-
-  # Soulbeet creates a library on first login and can drop access to Library 1.
-  systemd.timers.navidrome-listeners = {
-    wantedBy = [ "timers.target" ];
-    timerConfig = {
-      OnBootSec = "0";
-      OnUnitInactiveSec = "1min";
-      AccuracySec = "5s";
-    };
-  };
-  systemd.services.navidrome-listeners = {
-    description = "Provision Navidrome listeners and share music libraries";
-    after = [ "navidrome-soulbeet.service" ];
-    requires = [ "navidrome-soulbeet.service" ];
-    environment = { inherit (soulbeet.environment) NAVIDROME_URL; };
-    serviceConfig = {
-      Type = "oneshot";
-      User = navidrome.user;
-      Group = navidrome.group;
-      LoadCredential = [
-        adminPassword
-      ]
-      ++ lib.optional (usersFile != null) "users:${usersFile}";
-      ExecStart = "${pkgs.soulbeet-tag}/bin/soulbeet-tag listeners";
+      LoadCredential = [ adminPassword ] ++ lib.optional (usersFile != null) "users:${usersFile}";
+      ExecStart = "${pkgs.soulbeet-tag}/bin/soulbeet-tag navidrome";
     };
   };
 
@@ -209,7 +170,7 @@ in
     wantedBy = [ "timers.target" ];
     timerConfig = {
       OnBootSec = "1min";
-      OnUnitInactiveSec = "1min";
+      OnUnitInactiveSec = "1h";
     };
   };
   systemd.services.soulbeet-import = {

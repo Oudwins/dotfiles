@@ -13,9 +13,9 @@ website. Declaring a Navidrome user does not grant SSO access. On `faker`,
 run `ssh -N -L 8791:127.0.0.1:8791 faker` and open <http://127.0.0.1:8791>.
 
 Sign in to Soulbeet with **your own Navidrome username and password**.
-The first login creates a linked Soulbeet account and an import folder.
-Allow about a minute for all shared music to appear. Use your own login
-for MCP consent too. Reserve `admin` for automation and administration.
+On first login, use the exact capitalization of your Navidrome username
+so Soulbeet picks up the prepared import folder. Use your own login for
+MCP consent too. Reserve `admin` for automation and administration.
 
 ## Manage listeners
 
@@ -35,17 +35,25 @@ navidrome:
 A new host also passes that secret's path as `my.navidrome.usersFile`, as
 `hosts/tubby/default.nix` does.
 
-Run `just secrets-push` and deploy. The `navidrome-listeners` timer creates
-missing accounts as regular users. Existing usernames keep their IDs,
+Run `just secrets-push` and deploy. The `navidrome-soulbeet` setup job runs
+at boot and when the users secret changes. It creates missing accounts
+as regular users. Existing usernames keep their IDs,
 passwords, privileges, playlists and history. The initial password applies
 only on creation. A changed username creates a separate account. To retire
 an account, remove its entry before deleting it in Navidrome.
 Removing an entry alone leaves the account active.
 
-Every minute the job grants all regular Navidrome accounts access to the
-default music library and all Soulbeet libraries under `/listeners`. It
-preserves other library assignments. This also repairs access after
-Soulbeet switches a first-time listener to their own library.
+Soulbeet 1.0.1 replaces a listener's access to the default library with
+their personal library if the default is their only assignment. Setup
+creates each person's library under `/listeners` in advance and grants
+everyone access to all of them and the default library. Soulbeet reuses
+the matching path and keeps the existing assignments. Other grants stay
+intact. No timer changes permissions.
+
+Use names that are valid single directory names without slashes, backslashes,
+or `..`. If you add an account directly in Navidrome, run
+`sudo systemctl restart navidrome-soulbeet` before its first Soulbeet login.
+Run the same command to share an unexpected new import library.
 
 Lidarr albums stay in `Music/Albums`. Soulbeet keeps each listener's Beets
 database separate and files new music under `media/music-imports` on the
@@ -56,8 +64,10 @@ an imported file affects everyone who plays it.
 ## Automation account
 
 Nix creates the Navidrome `admin` if missing and checks its privileges and
-password before starting Soulbeet. An isolated container secures the seeded
-Soulbeet account and sets its folder to `/music`. The Lidarr worker links
+password before starting Soulbeet. While the seeded password is in use,
+Soulbeet limits the admin to password setup and blocks MCP for everyone.
+An isolated container changes the password and sets the admin's folder to
+`/music`. The Lidarr worker links
 the accounts using `soulbeet/admin_password` from SOPS through systemd
 `LoadCredential`. It disables Discovery and automatic upgrades for this
 account. Use **Tag In-Place** for Lidarr albums. **Tag & Organize** can
@@ -127,8 +137,10 @@ metadata profiles and enables **Rename Tracks**. Keep the root at
 `Music/Albums`, use one directory per album and disable **Write Audio Tags**.
 Existing roots and naming settings are preserved.
 
-Every minute the worker checks `/var/lib/soulbeet-queue` and submits one
-artist at a time. Scanning the parent lets Beets group the album correctly.
+The worker runs a minute after boot and then an hour after each run ends.
+It submits at most one artist from `/var/lib/soulbeet-queue` per run.
+To process the next artist sooner, run `sudo systemctl start soulbeet-import`.
+Scanning the parent lets Beets group the album correctly.
 A busy or unavailable service leaves the event queued. After a Soulbeet
 restart, resume any paused batch under **Activity → Imports**.
 

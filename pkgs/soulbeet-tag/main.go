@@ -169,11 +169,17 @@ func (e event) matches(root string, songs []song) bool {
 	return true
 }
 
-func navidrome(login login) (*api, error) {
+func navidromeSession(endpoint string, login login) (*api, error) {
 	nd := api{os.Getenv("NAVIDROME_URL"), http.Header{}}
-	var session struct{ Token string }
-	if err := nd.call("/auth/login", login, &session); err != nil {
+	var session struct {
+		Token   string
+		IsAdmin bool
+	}
+	if err := nd.call(endpoint, login, &session); err != nil {
 		return nil, err
+	}
+	if !session.IsAdmin || session.Token == "" {
+		return nil, errors.New("expected a Navidrome administrator session")
 	}
 	nd.header.Set("X-ND-Authorization", "Bearer "+session.Token)
 	return &nd, nil
@@ -182,7 +188,7 @@ func navidrome(login login) (*api, error) {
 // In-place imports skip paths already in Beets. Look up a replacement by its
 // exact Navidrome path, then ask Soulbeet to rematch that album without moving it.
 func (s *api) rematch(login login, path string, e event) error {
-	nd, err := navidrome(login)
+	nd, err := navidromeSession("/auth/login", login)
 	if err != nil {
 		return err
 	}
@@ -237,6 +243,12 @@ func run() error {
 		return err
 	}
 	s := api{os.Getenv("SOULBEET_URL"), http.Header{}}
+	if setupErr != nil {
+		// On deployment the boot timer can fire while Docker is starting.
+		if err := s.waitReady("/api/auth/options"); err != nil {
+			return err
+		}
+	}
 	if err := s.setup(login); err != nil {
 		return err
 	}
@@ -326,19 +338,25 @@ func run() error {
 	return nil
 }
 
-// The isolated first start has no Navidrome login or other backend credentials.
-// OAuth discovery is blocked while the seeded account still needs a password.
-func (s *api) initAdmin(input io.Reader) error {
-	const discovery = "/.well-known/oauth-authorization-server"
+func (s *api) waitReady(path string) error {
 	for attempt := 0; ; attempt++ {
-		err := s.call("/api/auth/options", nil, nil)
+		err := s.call(path, nil, nil)
 		if err == nil {
-			break
+			return nil
 		}
 		if attempt == 59 {
 			return err
 		}
 		time.Sleep(time.Second)
+	}
+}
+
+// The isolated first start has no Navidrome login or other backend credentials.
+// OAuth discovery is blocked while the seeded account still needs a password.
+func (s *api) initAdmin(input io.Reader) error {
+	const discovery = "/.well-known/oauth-authorization-server"
+	if err := s.waitReady("/api/auth/options"); err != nil {
+		return err
 	}
 	admin, err := adminLogin(input)
 	if err != nil {
@@ -376,13 +394,18 @@ func (s *api) initAdmin(input io.Reader) error {
 
 func main() {
 	var err error
-	if len(os.Args) == 3 && os.Args[1] == "init-admin" {
+	switch {
+	case len(os.Args) == 1:
+		err = run()
+	case len(os.Args) == 2 && os.Args[1] == "lidarr":
+		err = provisionLidarr()
+	case len(os.Args) == 2 && os.Args[1] == "navidrome":
+		err = provisionNavidrome()
+	case len(os.Args) == 3 && os.Args[1] == "init-admin":
 		s := api{os.Args[2], http.Header{}}
 		err = s.initAdmin(os.Stdin)
-	} else if len(os.Args) == 2 && os.Args[1] == "listeners" {
-		err = syncListeners()
-	} else {
-		err = run()
+	default:
+		log.Fatal("usage: soulbeet-tag [lidarr | navidrome | init-admin URL]")
 	}
 	if err != nil {
 		log.Fatal(err)

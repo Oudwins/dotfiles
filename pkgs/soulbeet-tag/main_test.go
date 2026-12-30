@@ -40,10 +40,11 @@ func TestImportQueue(t *testing.T) {
 	failed := true
 	starts := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/auth/login" && r.Header.Get("Cookie") != "auth_token=session" {
+		if r.URL.Path != "/api/auth/login" && r.URL.Path != "/api/auth/options" && r.Header.Get("Cookie") != "auth_token=session" {
 			t.Error("missing session")
 		}
 		switch r.URL.Path {
+		case "/api/auth/options":
 		case "/api/auth/login":
 			var body login
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body != (login{"admin", "fixture"}) {

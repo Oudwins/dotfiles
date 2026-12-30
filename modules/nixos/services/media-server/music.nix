@@ -96,59 +96,20 @@ in
       "slskd.service"
     ];
     requires = [ "lidarr.service" ];
-    path = [
-      pkgs.curl
-      pkgs.jq
-    ];
+    environment = {
+      LIDARR_CONFIG = "${dataDir}/config.xml";
+      LIDARR_URL = "http://127.0.0.1:${toString lidarr.settings.server.port}";
+      SLSKD_URL = "http://127.0.0.1:${slskdPort}";
+      MUSIC_ROOT = music;
+    };
     serviceConfig = {
       Type = "oneshot";
       User = user;
       Group = group;
       EnvironmentFile = slskdKey;
+      ExecStart = "${pkgs.soulbeet-tag}/bin/soulbeet-tag lidarr";
       Restart = "on-failure";
       RestartSec = 20;
     };
-    script = ''
-      set -euo pipefail
-      api() {
-        curl -fsS -H @<(sed -n 's/.*<ApiKey>\(.*\)<\/ApiKey>.*/X-Api-Key: \1/p' "${dataDir}/config.xml") \
-          -H 'Content-Type: application/json' "http://127.0.0.1:${toString lidarr.settings.server.port}/api/v1/$1" "''${@:2}"
-      }
-
-      # Seed missing providers from the installed schemas. Preserve subsequent UI edits.
-      register() {
-        local type=$1 implementation=$2 name=$3
-        if api "$type" | jq -e --arg name "$name" 'any(.[]; .name == $name)' >/dev/null; then
-          return
-        fi
-        api "$type/schema" | jq -e --arg impl "$implementation" --arg name "$name" '
-          .[] | select(.implementation == $impl) | .name = $name |
-          if $impl == "CustomScript" then
-            .onReleaseImport = true | .onUpgrade = true |
-            (.fields[] | select(.name == "path")).value = "/run/current-system/sw/bin/lidarr-soulbeet"
-          else
-            if $impl == "SlskdClient" then .enable = true else . end |
-            (.fields[] | select(.name == "baseUrl")).value = "http://127.0.0.1:${slskdPort}" |
-            (.fields[] | select(.name == "apiKey")).value = env.SLSKD_API_KEY
-          end' | api "$type" --data-binary @- >/dev/null
-      }
-
-      # Only set defaults for a new library.
-      roots=$(api rootfolder --retry-connrefused --retry 5)
-      if jq -e 'length == 0' <<< "$roots" >/dev/null; then
-        # Lidarr's default naming templates keep each release in its own folder for Soulbeet.
-        naming=$(api config/naming)
-        jq '.renameTracks = true' <<< "$naming" |
-          api "config/naming/$(jq -r '.id' <<< "$naming")" -X PUT --data-binary @- >/dev/null
-        jq -n --arg path "${music}/Albums" \
-          --argjson quality "$(api qualityprofile | jq '.[0].id')" \
-          --argjson metadata "$(api metadataprofile | jq '.[0].id')" \
-          '{name:"Albums", path:$path, defaultQualityProfileId:$quality, defaultMetadataProfileId:$metadata}' |
-          api rootfolder --data-binary @- >/dev/null
-      fi
-      register notification CustomScript Soulbeet
-      register downloadclient SlskdClient Soulseek
-      register indexer SlskdIndexer Soulseek
-    '';
   };
 }
