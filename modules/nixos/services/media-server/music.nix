@@ -79,11 +79,13 @@ in
     };
   };
 
-  # Tubifarry's updater expects writable files. Restore the pin on every start.
+  # Install Tubifarry if missing and preserve its own updates across restarts.
   systemd.services.lidarr.preStart = ''
     dir="${dataDir}/plugins/TypNull/Tubifarry"
-    mkdir -p "$dir"
-    ${pkgs.unzip}/bin/unzip -oq ${tubifarry} -d "$dir"
+    if [[ ! -f "$dir/Lidarr.Plugin.Tubifarry.dll" ]]; then
+      mkdir -p "$dir"
+      ${pkgs.unzip}/bin/unzip -oq ${tubifarry} -d "$dir"
+    fi
   '';
 
   systemd.services.lidarr-music = {
