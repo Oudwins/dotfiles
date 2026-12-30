@@ -137,6 +137,8 @@ pkgs.testers.runNixOSTest {
 
         agent.succeed("systemd-run --wait bash -c 'echo from a transient unit'")
         wait_for_log('{host_name="agent", service_name="run-*.service"}', "from a transient unit")
+        agent.succeed("logger --size 8192 \"$(printf %5000s | tr ' ' x) end of a long line\"")
+        wait_for_log('{host_name="agent"}', "end of a long line")
         agent.succeed("echo from the kernel > /dev/kmsg")
         wait_for_log('{host_name="agent", service_name="kernel"}', "from the kernel")
         server.succeed("logger from the server itself")

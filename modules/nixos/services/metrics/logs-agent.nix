@@ -26,6 +26,7 @@ in
     receivers.journald = {
       storage = "file_storage";
       priority = "debug";
+      all = true; # or lines over 4 KB lose their text
       operators = [
         {
           type = "severity_parser";
@@ -61,7 +62,12 @@ in
       retry_on_failure.max_elapsed_time = 0; # never give up
       sending_queue = {
         storage = "file_storage";
-        # Once the queue is full, stop reading the journal instead of dropping logs.
+        # In order: Loki rejects lines over an hour older than their stream's newest.
+        num_consumers = 1;
+        # Log lines, a day or more of them. Once full, it stops reading the journal
+        # instead of dropping logs, but restarting the collector then loses a few.
+        sizer = "items";
+        queue_size = 1000000;
         block_on_overflow = true;
       };
     };
