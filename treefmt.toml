@@ -50,7 +50,6 @@ excludes = [
   "modules/nixos/services/hermes-agent/default.nix",
   "modules/nixos/services/immich/default.nix",
   "modules/nixos/services/media-server/custom.nix",
-  "modules/nixos/services/media-server/default.nix",
   "modules/nixos/services/nextcloud/backup.nix",
   "modules/nixos/services/nextcloud/default.nix",
   "modules/nixos/services/nextcloud/docs/collabora/default.nix",

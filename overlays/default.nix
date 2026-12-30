@@ -7,6 +7,8 @@
   # You can change versions, add patches, set compilation flags, anything really.
   # https://nixos.wiki/wiki/Overlays
   modifications = final: prev: {
+    # Tubifarry needs plugin support and Lidarr >= 3.1.6. Drop when stable catches up.
+    lidarr = final.unstable.lidarr;
     # himalaya 3, the first with `himalaya mcp`; nixpkgs has 2.2.1 at most.
     # Drop once nixpkgs ships 3.x.
     himalaya = final.callPackage ../pkgs/himalaya/package.nix { };
