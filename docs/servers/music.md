@@ -41,11 +41,16 @@ as regular users. Existing usernames keep their IDs,
 passwords, privileges, playlists and history. The initial password applies
 only on creation. A changed username creates a separate account.
 
-To retire a listener, remove their SOPS entry and deploy first so setup
-won't recreate the account. Delete the user in Navidrome, then sign in as
-a Soulbeet admin and delete them under **Settings → Users & Libraries**.
-Deleting only the Navidrome user leaves the Soulbeet account and its MCP
-grants in place. Keep the listener's import folder for shared playback.
+To retire a listener on Tubby, follow these steps in order.
+
+1. Remove their entry with `just secrets tubby`. Run `just secrets-push`
+   to update the pinned secrets, then `just deploy tubby`. Wait for a
+   successful deployment before deleting either account. Otherwise setup
+   can recreate the Navidrome user with their initial password.
+2. Delete the user in Navidrome.
+3. As a Soulbeet admin, delete the user under **Settings → Users & Libraries**
+   to revoke their MCP grants. Soulbeet deletes pending Discovery tracks
+   but leaves imported music on disk. Keep the import folder for shared playback.
 
 Soulbeet 1.0.1 replaces a listener's access to the default library with
 their personal library if the default is their only assignment. Setup
