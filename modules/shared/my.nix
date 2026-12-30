@@ -96,6 +96,9 @@ in
       type = types.listOf types.str;
       default = [ ];
     };
+    # Where servers push their logs and metrics
+    # (logs-agent.nix and metrics-agent.nix in modules/nixos/services/metrics): tubby.
+    telemetry.url = str "https://${config.my.services.telemetry.subdomain}.t.${config.my.domain}";
     # MagicDNS suffix of the tailnet, e.g. "tailXXXX.ts.net".
     tailnet = required;
     # Single sign-on (modules/nixos/services/sso). Service modules that support
@@ -157,6 +160,7 @@ in
       rssfeeds = "feeds";
       syncthing = "syncthing";
       grafana = "grafana";
+      telemetry = "telemetry";
       ntfy = "ntfy";
       vaultwarden = "warden";
       solidtime = "time";

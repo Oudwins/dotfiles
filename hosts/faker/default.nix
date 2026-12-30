@@ -33,7 +33,6 @@
     # (configLib.relativeToRoot "modules/nixos/services/transmission")
     (configLib.relativeToRoot "modules/nixos/services/syncthing")
     (configLib.relativeToRoot "modules/nixos/services/paperless")
-    (configLib.relativeToRoot "modules/nixos/services/metrics")
     (configLib.relativeToRoot "modules/nixos/services/shiori")
     (configLib.relativeToRoot "modules/nixos/services/freshRSS")
     (configLib.relativeToRoot "modules/nixos/services/vaultwarden")

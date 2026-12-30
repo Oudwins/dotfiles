@@ -1,7 +1,5 @@
 {
   config,
-  lib,
-  pkgs,
   ...
 }:
 let
@@ -11,7 +9,9 @@ let
 in
 {
   imports = [
-    ./metricsClient.nix
+    ./logs-agent.nix
+    ./metrics-agent.nix
+    ./ingest.nix
     ./sso.nix
   ];
 
