@@ -86,10 +86,9 @@ in
   services.tsidp.environmentFile = config.sops.templates."tsidp.env".path;
 
   sops.defaultSopsFile = configLib.secretFile "sops/hosts/tubby.yaml";
-  my.navidrome.listeners = [
-    "listener1"
-    "listener2"
-  ];
+
+  sops.secrets."navidrome/users" = { };
+  my.navidrome.usersFile = config.sops.secrets."navidrome/users".path;
 
   # Database passwords and app keys for the containers, as env files.
   sops.secrets."memos/env_file" = { };

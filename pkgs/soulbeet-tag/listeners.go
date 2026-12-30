@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -30,30 +32,27 @@ func (nd *api) listeners() ([]listener, error) {
 	if err := nd.call("/api/user", nil, &users); err != nil {
 		return nil, err
 	}
-	dir := os.Getenv("CREDENTIALS_DIRECTORY")
-	files, err := filepath.Glob(filepath.Join(dir, "username-*"))
+	raw, err := os.ReadFile(filepath.Join(os.Getenv("CREDENTIALS_DIRECTORY"), "users"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return users, nil
+	}
 	if err != nil {
 		return nil, err
 	}
+	var passwords map[string]string
+	if err := json.Unmarshal(raw, &passwords); err != nil || passwords == nil {
+		return nil, errors.New("expected a JSON object mapping Navidrome usernames to passwords")
+	}
 	created := false
-	for _, file := range files {
-		raw, err := os.ReadFile(file)
-		if err != nil {
-			return nil, err
-		}
-		name := strings.TrimSpace(string(raw))
+	for name, password := range passwords {
+		name = strings.TrimSpace(name)
 		if name == "" || strings.EqualFold(name, "admin") {
 			return nil, errors.New("invalid or reserved listener name")
 		}
 		if slices.ContainsFunc(users, func(u listener) bool { return strings.EqualFold(name, u.UserName) }) {
 			continue
 		}
-		id := strings.TrimPrefix(filepath.Base(file), "username-")
-		raw, err = os.ReadFile(filepath.Join(dir, "password-"+id))
-		if err != nil {
-			return nil, err
-		}
-		password := strings.TrimRight(string(raw), "\r\n")
+		password = strings.TrimRight(password, "\r\n")
 		if password == "" {
 			return nil, errors.New("empty initial listener password")
 		}

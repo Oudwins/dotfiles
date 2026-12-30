@@ -96,10 +96,10 @@ in
       type = types.listOf types.str;
       default = [ ];
     };
-    navidrome.listeners = mkOption {
-      type = types.listOf (types.strMatching "[a-zA-Z0-9_-]+");
-      default = [ ];
-      description = "Listener IDs under navidrome/listeners in the host's SOPS file.";
+    navidrome.usersFile = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      description = "JSON file mapping Navidrome usernames to their initial passwords.";
     };
     # Where servers push their logs and metrics
     # (logs-agent.nix and metrics-agent.nix in modules/nixos/services/metrics): tubby.

@@ -10,7 +10,7 @@ let
   inherit (lidarr) user group;
   music = navidrome.settings.MusicFolder;
   imports = "${config.my.services.baseDataDir}/media/music-imports";
-  inherit (config.my.navidrome) listeners;
+  inherit (config.my.navidrome) usersFile;
   completed = slskd.environment.SLSKD_DOWNLOADS_DIR;
   host = "${config.my.services.media.soulbeet.subdomain}.${config.my.server.location}.${config.my.domain}";
   sso = config.my.sso.enabledFor "soulbeet";
@@ -53,13 +53,7 @@ let
   };
 in
 {
-  sops.secrets = {
-    "soulbeet/admin_password" = { };
-  }
-  // lib.genAttrs (lib.concatMap (id: [
-    "navidrome/listeners/${id}/username"
-    "navidrome/listeners/${id}/initial_password"
-  ]) listeners) (_: { });
+  sops.secrets."soulbeet/admin_password" = { };
 
   systemd.tmpfiles.rules = [
     "d ${state} 0700 ${user} ${group} -"
@@ -167,10 +161,7 @@ in
       LoadCredential = [
         adminPassword
       ]
-      ++ lib.concatMap (id: [
-        "username-${id}:${config.sops.secrets."navidrome/listeners/${id}/username".path}"
-        "password-${id}:${config.sops.secrets."navidrome/listeners/${id}/initial_password".path}"
-      ]) listeners;
+      ++ lib.optional (usersFile != null) "users:${usersFile}";
       ExecStart = "${pkgs.soulbeet-tag}/bin/soulbeet-tag listeners";
     };
   };

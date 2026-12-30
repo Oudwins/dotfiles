@@ -19,25 +19,28 @@ for MCP consent too. Reserve `admin` for automation and administration.
 
 ## Manage listeners
 
-Declare stable IDs in `my.navidrome.listeners` in the host's Nix configuration.
-For example, to add a third listener on Tubby, append `"listener3"` to the
-list in `hosts/tubby/default.nix`. Add the corresponding entries with
-`just secrets tubby` in the private repository.
+Listeners live only in the host's SOPS file, as a JSON map from Navidrome
+username to initial password. To add one on Tubby, run `just secrets tubby`
+and add a line. Keep the `|` so SOPS encrypts the whole map, names included.
 
 ```yaml
 navidrome:
-  listeners:
-    listener3:
-      username: <navidrome username>
-      initial_password: <unique generated password>
+  users: |
+    {
+      "alice": "<Alice's initial password>",
+      "bob": "<Bob's initial password>"
+    }
 ```
+
+A new host also passes that secret's path as `my.navidrome.usersFile`, as
+`hosts/tubby/default.nix` does.
 
 Run `just secrets-push` and deploy. The `navidrome-listeners` timer creates
 missing accounts as regular users. Existing usernames keep their IDs,
 passwords, privileges, playlists and history. The initial password applies
 only on creation. A changed username creates a separate account. To retire
-an account, remove its declaration before deleting it in Navidrome.
-Removing a declaration alone leaves the account active.
+an account, remove its entry before deleting it in Navidrome.
+Removing an entry alone leaves the account active.
 
 Every minute the job grants all regular Navidrome accounts access to the
 default music library and all Soulbeet libraries under `/listeners`. It

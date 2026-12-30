@@ -15,9 +15,7 @@ func TestSharedMusic(t *testing.T) {
 	t.Setenv("CREDENTIALS_DIRECTORY", dir)
 	for file, value := range map[string]string{
 		"admin-password": "fixture",
-		"username-one":   "ALICE",
-		"username-two":   "Bob",
-		"password-two":   "new-password\n",
+		"users":          `{" ALICE ": "unused", "Bob": "new-password\n"}`,
 	} {
 		if err := os.WriteFile(filepath.Join(dir, file), []byte(value), 0600); err != nil {
 			t.Fatal(err)
@@ -90,5 +88,16 @@ func TestSharedMusic(t *testing.T) {
 		if creates != 1 || updates != 2 {
 			t.Fatalf("created %d listeners and wrote %d grants", creates, updates)
 		}
+	}
+	// Hosts without a users file still share music with existing listeners.
+	if err := os.Remove(filepath.Join(dir, "users")); err != nil {
+		t.Fatal(err)
+	}
+	users[2].Libraries = []library{{ID: 3}}
+	if err := syncListeners(); err != nil {
+		t.Fatal(err)
+	}
+	if creates != 1 || updates != 3 {
+		t.Fatal("expected only a library update without a users file")
 	}
 }
