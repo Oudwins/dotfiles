@@ -9,6 +9,8 @@ let
   inherit (config.virtualisation.oci-containers.containers) slskd soulbeet;
   inherit (lidarr) user group;
   music = navidrome.settings.MusicFolder;
+  imports = "${config.my.services.baseDataDir}/media/music-imports";
+  inherit (config.my.navidrome) listeners;
   completed = slskd.environment.SLSKD_DOWNLOADS_DIR;
   host = "${config.my.services.media.soulbeet.subdomain}.${config.my.server.location}.${config.my.domain}";
   sso = config.my.sso.enabledFor "soulbeet";
@@ -51,17 +53,28 @@ let
   };
 in
 {
-  sops.secrets."soulbeet/admin_password" = { };
+  sops.secrets = {
+    "soulbeet/admin_password" = { };
+  }
+  // lib.genAttrs (lib.concatMap (id: [
+    "navidrome/listeners/${id}/username"
+    "navidrome/listeners/${id}/initial_password"
+  ]) listeners) (_: { });
 
   systemd.tmpfiles.rules = [
     "d ${state} 0700 ${user} ${group} -"
     "d ${queue} 0700 ${user} ${group} -"
     "d ${music}/Imports 2775 ${user} ${group} -"
+    "d ${imports} 2750 ${user} ${group} -"
+    "a+ ${imports} - - - - d:u:${navidrome.user}:r-x"
     # Docker uses a numeric UID. The host's media group has a dynamic GID.
     "a+ ${music} - - - - u:${user}:rwx"
     "a+ ${completed} - - - - u:${user}:rwx,d:u:${user}:rwx"
     "a+ ${slskd.environment.SLSKD_INCOMPLETE_DIR} - - - - d:u:${user}:rwx"
   ];
+
+  # Imports have the same absolute paths in both services, outside Library 1.
+  systemd.services.navidrome.serviceConfig.BindReadOnlyPaths = [ "${imports}:/listeners" ];
 
   virtualisation.oci-containers.containers.soulbeet = {
     image = "docccccc/soulbeet:1.0.1-full";
@@ -71,6 +84,7 @@ in
     volumes = [
       "${state}:/data"
       "${music}:/music"
+      "${imports}:/listeners"
       "${completed}:/downloads"
       "${overlay}:/config/overlay.yaml:ro"
     ];
@@ -79,7 +93,7 @@ in
       IP = "127.0.0.1";
       PORT = port;
       MCP = "on";
-      REGISTRATION = "admin";
+      REGISTRATION = "navidrome";
       SLSKD_URL = "http://127.0.0.1:${slskd.environment.SLSKD_HTTP_PORT}";
       TRUST_PROXY_HEADERS = "false";
       NAVIDROME_URL = "http://127.0.0.1:${toString navidrome.settings.Port}";
@@ -91,11 +105,12 @@ in
 
   # Soulbeet links accounts on first login when both credentials match.
   systemd.services.navidrome-soulbeet = {
-    description = "Provision the Navidrome listener for Soulbeet";
+    description = "Provision the Navidrome automation admin for Soulbeet";
     after = [ "navidrome.service" ];
     requires = [ "navidrome.service" ];
     serviceConfig = {
       Type = "oneshot";
+      RemainAfterExit = true;
       User = navidrome.user;
       Group = navidrome.group;
       LoadCredential = adminPassword;
@@ -131,6 +146,35 @@ in
     '';
   };
 
+  # Soulbeet creates a library on first login and can drop access to Library 1.
+  systemd.timers.navidrome-listeners = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "0";
+      OnUnitInactiveSec = "1min";
+      AccuracySec = "5s";
+    };
+  };
+  systemd.services.navidrome-listeners = {
+    description = "Provision Navidrome listeners and share music libraries";
+    after = [ "navidrome-soulbeet.service" ];
+    requires = [ "navidrome-soulbeet.service" ];
+    environment = { inherit (soulbeet.environment) NAVIDROME_URL; };
+    serviceConfig = {
+      Type = "oneshot";
+      User = navidrome.user;
+      Group = navidrome.group;
+      LoadCredential = [
+        adminPassword
+      ]
+      ++ lib.concatMap (id: [
+        "username-${id}:${config.sops.secrets."navidrome/listeners/${id}/username".path}"
+        "password-${id}:${config.sops.secrets."navidrome/listeners/${id}/initial_password".path}"
+      ]) listeners;
+      ExecStart = "${pkgs.soulbeet-tag}/bin/soulbeet-tag listeners";
+    };
+  };
+
   systemd.services.soulbeet = {
     requires = [ "navidrome-soulbeet.service" ];
     after = [
@@ -147,7 +191,7 @@ in
       # the seeded account is secured. A failed first run must be retried.
       if [[ ! -s ${state}/soulbeet.db || ! -f ${state}/.admin-initialized ]]; then
         setup=$(docker run --rm -d --network=none --user ${soulbeet.user} \
-          --volume ${state}:/data --tmpfs /music --tmpfs /downloads \
+          --volume ${state}:/data --tmpfs /music --tmpfs /listeners --tmpfs /downloads \
           --volume ${pkgs.soulbeet-tag}/bin/soulbeet-tag:/init-admin:ro \
           --env IP=127.0.0.1 --env PORT=${port} ${soulbeet.image})
         trap 'docker rm -f "$setup" >/dev/null' EXIT

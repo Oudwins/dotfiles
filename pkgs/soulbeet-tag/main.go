@@ -51,9 +51,15 @@ var client = http.Client{
 
 func (a *api) call(path string, input, output any) error {
 	method := http.MethodGet
-	var body bytes.Buffer
 	if input != nil {
 		method = http.MethodPost
+	}
+	return a.request(method, path, input, output)
+}
+
+func (a *api) request(method, path string, input, output any) error {
+	var body bytes.Buffer
+	if input != nil {
 		if err := json.NewEncoder(&body).Encode(input); err != nil {
 			return err
 		}
@@ -99,6 +105,15 @@ func adminLogin(input io.Reader) (login, error) {
 		return login{}, errors.New("invalid Soulbeet admin password")
 	}
 	return login{"admin", password}, nil
+}
+
+func loadAdmin() (login, error) {
+	password, err := os.Open(filepath.Join(os.Getenv("CREDENTIALS_DIRECTORY"), "admin-password"))
+	if err != nil {
+		return login{}, err
+	}
+	defer password.Close()
+	return adminLogin(password)
 }
 
 func (s *api) setup(login login) error {
@@ -154,15 +169,23 @@ func (e event) matches(root string, songs []song) bool {
 	return true
 }
 
-// In-place imports skip paths already in Beets. Look up a replacement by its
-// exact Navidrome path, then ask Soulbeet to rematch that album without moving it.
-func (s *api) rematch(login login, path string, e event) error {
+func navidrome(login login) (*api, error) {
 	nd := api{os.Getenv("NAVIDROME_URL"), http.Header{}}
 	var session struct{ Token string }
 	if err := nd.call("/auth/login", login, &session); err != nil {
-		return err
+		return nil, err
 	}
 	nd.header.Set("X-ND-Authorization", "Bearer "+session.Token)
+	return &nd, nil
+}
+
+// In-place imports skip paths already in Beets. Look up a replacement by its
+// exact Navidrome path, then ask Soulbeet to rematch that album without moving it.
+func (s *api) rematch(login login, path string, e event) error {
+	nd, err := navidrome(login)
+	if err != nil {
+		return err
+	}
 	var songs []song
 	if err := nd.call("/api/song?path="+url.QueryEscape(path), nil, &songs); err != nil {
 		return err
@@ -209,12 +232,7 @@ func run() error {
 	if len(files) == 0 && setupErr == nil {
 		return nil
 	}
-	password, err := os.Open(filepath.Join(os.Getenv("CREDENTIALS_DIRECTORY"), "admin-password"))
-	if err != nil {
-		return err
-	}
-	defer password.Close()
-	login, err := adminLogin(password)
+	login, err := loadAdmin()
 	if err != nil {
 		return err
 	}
@@ -349,6 +367,10 @@ func (s *api) initAdmin(input io.Reader) error {
 	if err := s.call("/api/folders", map[string]string{"name": "Music", "path": "/music"}, nil); err != nil {
 		return err
 	}
+	// Soulbeet uses the first approved root in lexical order for new listeners.
+	if err := s.call("/api/folders/roots", map[string]string{"path": listenerRoot}, nil); err != nil {
+		return err
+	}
 	return s.call(discovery, nil, nil)
 }
 
@@ -357,6 +379,8 @@ func main() {
 	if len(os.Args) == 3 && os.Args[1] == "init-admin" {
 		s := api{os.Args[2], http.Header{}}
 		err = s.initAdmin(os.Stdin)
+	} else if len(os.Args) == 2 && os.Args[1] == "listeners" {
+		err = syncListeners()
 	} else {
 		err = run()
 	}

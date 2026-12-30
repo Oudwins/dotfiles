@@ -1,34 +1,64 @@
 # Music imports
 
-On `tubby` and `faker`, Lidarr manages albums in `Music/Albums`. Soulbeet
-uses its bundled Beets to tag those albums in place and files manual downloads
-under `Music/Imports`. Navidrome serves both from one library. Tubifarry and
-Soulbeet share the same slskd instance through Gluetun.
+Everyone with a Navidrome account can play Lidarr albums and music imported
+by other listeners. A playlist belongs to the account that imports it.
+New playlists are private by default. Navidrome administrators can see
+private playlists. Listeners can choose to make their own playlists public.
 
-## Set up one listener
+## Sign in
 
-1. Deploy with `just deploy <host>`. On `tubby`, open **Soulbeet** in the
-   management dashboard with SSO access to `soulbeet`. On `faker`, run
-   `ssh -N -L 8791:127.0.0.1:8791 faker` and open <http://127.0.0.1:8791>.
-2. Sign in as `admin` with the host's `soulbeet/admin_password` from SOPS.
-   This dedicated Navidrome account owns the imported playlists. Other
-   listeners can play the music and see playlists you make public.
-   SSO protects the website where enabled. Soulbeet manages its sessions
-   and MCP consent.
+Deploy with `just deploy <host>`. On `tubby`, open **Soulbeet** in the
+management dashboard. The existing SSO allowlist controls access to the
+website. Declaring a Navidrome user does not grant SSO access. On `faker`,
+run `ssh -N -L 8791:127.0.0.1:8791 faker` and open <http://127.0.0.1:8791>.
 
-Nix creates the Navidrome admin if missing. It verifies an existing
-`admin` and stops Soulbeet startup if the password or privileges don't
-match. It leaves all existing Navidrome accounts unchanged. On first
-start an isolated Soulbeet container sets the same password and selects
-`/music` before connecting to Navidrome. The import timer signs in and
-links the accounts automatically within a minute. It also disables
-Discovery and automatic upgrades. Systemd delivers the password through
-`LoadCredential` to each job. No separate login file is needed.
+Sign in to Soulbeet with **your own Navidrome username and password**.
+The first login creates a linked Soulbeet account and an import folder.
+Allow about a minute for all shared music to appear. Use your own login
+for MCP consent too. Reserve `admin` for automation and administration.
 
-Keep the personal library at `/music` to avoid overlapping libraries.
-Use **Tag In-Place** for Lidarr albums. **Tag & Organize** can move them.
-Keep one-star deletion off and use Soulseek as the only download source.
-Back up `/var/lib/soulbeet` including `secret.key`.
+## Manage listeners
+
+Declare stable IDs in `my.navidrome.listeners` in the host's Nix configuration.
+For example, to add a third listener on Tubby, append `"listener3"` to the
+list in `hosts/tubby/default.nix`. Add the corresponding entries with
+`just secrets tubby` in the private repository.
+
+```yaml
+navidrome:
+  listeners:
+    listener3:
+      username: <navidrome username>
+      initial_password: <unique generated password>
+```
+
+Run `just secrets-push` and deploy. The `navidrome-listeners` timer creates
+missing accounts as regular users. Existing usernames keep their IDs,
+passwords, privileges, playlists and history. The initial password applies
+only on creation. A changed username creates a separate account. To retire
+an account, remove its declaration before deleting it in Navidrome.
+Removing a declaration alone leaves the account active.
+
+Every minute the job grants all regular Navidrome accounts access to the
+default music library and all Soulbeet libraries under `/listeners`. It
+preserves other library assignments. This also repairs access after
+Soulbeet switches a first-time listener to their own library.
+
+Lidarr albums stay in `Music/Albums`. Soulbeet keeps each listener's Beets
+database separate and files new music under `media/music-imports` on the
+host. Both services see this directory at `/listeners`, outside the default
+library so tracks are indexed once. Keep one-star deletion off. Removing
+an imported file affects everyone who plays it.
+
+## Automation account
+
+Nix creates the Navidrome `admin` if missing and checks its privileges and
+password before starting Soulbeet. An isolated container secures the seeded
+Soulbeet account and sets its folder to `/music`. The Lidarr worker links
+the accounts using `soulbeet/admin_password` from SOPS through systemd
+`LoadCredential`. It disables Discovery and automatic upgrades for this
+account. Use **Tag In-Place** for Lidarr albums. **Tag & Organize** can
+move them. Back up `/var/lib/soulbeet` including `secret.key`.
 
 To rotate the linked login, change the password in Navidrome and update
 `soulbeet/admin_password` in the same host's SOPS file before redeploying.

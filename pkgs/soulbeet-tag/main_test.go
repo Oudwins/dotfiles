@@ -133,6 +133,7 @@ func TestInitAdminOnlyChangesSeed(t *testing.T) {
 	seeded := true
 	changes := 0
 	folders := 0
+	roots := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/auth/options":
@@ -170,6 +171,12 @@ func TestInitAdminOnlyChangesSeed(t *testing.T) {
 			if folders == 1 {
 				w.WriteHeader(http.StatusServiceUnavailable)
 			}
+		case "/api/folders/roots":
+			var root struct{ Path string }
+			if json.NewDecoder(r.Body).Decode(&root) != nil || root.Path != "/listeners" {
+				t.Error("missing listener root")
+			}
+			roots++
 		default:
 			t.Errorf("unexpected request %s", r.URL.Path)
 		}
@@ -188,7 +195,7 @@ func TestInitAdminOnlyChangesSeed(t *testing.T) {
 	if err := s.initAdmin(strings.NewReader("fixture")); err != nil {
 		t.Fatal(err)
 	}
-	if changes != 1 || folders != 2 {
-		t.Fatalf("changed password %d times, attempted library setup %d times", changes, folders)
+	if changes != 1 || folders != 2 || roots != 1 {
+		t.Fatalf("changed password %d times, attempted library setup %d times and listener root %d times", changes, folders, roots)
 	}
 }
