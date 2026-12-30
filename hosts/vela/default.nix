@@ -55,6 +55,7 @@
     ./cameras.nix
     ./clips.nix
     ./backups.nix
+    ./hermes-vms/network.nix
     inputs.hermes-agent.nixosModules.default
   ];
 
