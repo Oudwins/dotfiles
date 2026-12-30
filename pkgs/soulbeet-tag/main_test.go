@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -119,5 +120,47 @@ func TestOnlyRematchAnExactAlbum(t *testing.T) {
 	album[0].Path = "Imports/A/02.flac"
 	if e.matches("/music", album) {
 		t.Error("accepted a playlist copy")
+	}
+}
+
+func TestInitAdminOnlyChangesSeed(t *testing.T) {
+	seeded := true
+	changes := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/auth/options":
+		case "/.well-known/oauth-authorization-server":
+			if seeded {
+				w.WriteHeader(http.StatusServiceUnavailable)
+			}
+		case "/api/auth/login":
+			if !seeded {
+				t.Error("attempted the seed login on an initialized account")
+			}
+			http.SetCookie(w, &http.Cookie{Name: "auth_token", Value: "session"})
+			w.Write([]byte(`{"password_change_required":true}`))
+		case "/api/users/password":
+			var body map[string]string
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["current_password"] != "admin" || body["password"] != "fixture" || r.Header.Get("Cookie") != "auth_token=session" {
+				t.Error("unexpected password change request")
+			}
+			changes++
+			seeded = false
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	s := api{server.URL, http.Header{}}
+	if err := s.initAdmin(strings.NewReader("\n")); err == nil {
+		t.Fatal("accepted an empty credential")
+	}
+	for _, password := range []string{"fixture\n", "replacement"} {
+		if err := s.initAdmin(strings.NewReader(password)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if changes != 1 {
+		t.Fatalf("changed password %d times", changes)
 	}
 }

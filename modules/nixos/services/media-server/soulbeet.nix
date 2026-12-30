@@ -6,13 +6,14 @@
 }:
 let
   inherit (config.services) lidarr navidrome;
-  inherit (config.virtualisation.oci-containers.containers) slskd;
+  inherit (config.virtualisation.oci-containers.containers) slskd soulbeet;
   inherit (lidarr) user group;
   music = navidrome.settings.MusicFolder;
   completed = slskd.environment.SLSKD_DOWNLOADS_DIR;
   host = "${config.my.services.media.soulbeet.subdomain}.${config.my.server.location}.${config.my.domain}";
   sso = config.my.sso.enabledFor "soulbeet";
   port = "8791";
+  state = "/var/lib/soulbeet";
   credentials = config.sops.secrets."soulbeet/login".path or "/etc/soulbeet.json";
   queue = "/var/lib/soulbeet-queue";
   # The browser still passes SSO for /oauth/authorize and the consent form.
@@ -50,8 +51,10 @@ let
   };
 in
 {
+  sops.secrets."soulbeet/admin_password" = { };
+
   systemd.tmpfiles.rules = [
-    "d /var/lib/soulbeet 0700 ${user} ${group} -"
+    "d ${state} 0700 ${user} ${group} -"
     "d ${queue} 0700 ${user} ${group} -"
     "d ${music}/Imports 2775 ${user} ${group} -"
     # Docker uses a numeric UID. The host's media group has a dynamic GID.
@@ -66,7 +69,7 @@ in
     user = "${toString config.users.users.${user}.uid}:${toString config.ids.gids.lidarr}";
     extraOptions = [ "--network=host" ];
     volumes = [
-      "/var/lib/soulbeet:/data"
+      "${state}:/data"
       "${music}:/music"
       "${completed}:/downloads"
       "${overlay}:/config/overlay.yaml:ro"
@@ -91,13 +94,30 @@ in
       "slskd.service"
     ];
     serviceConfig = {
+      LoadCredential = "admin-password:${config.sops.secrets."soulbeet/admin_password".path}";
       RuntimeDirectory = "soulbeet";
       RuntimeDirectoryMode = "0700";
       EnvironmentFile = map (path: "-${path}") slskd.environmentFiles;
     };
-    # Keep the Soulseek password and slskd web credentials out of the container.
     preStart = ''
+      set -euo pipefail
       umask 077
+      # Use the same database with no external network or published ports until
+      # the seeded account is secured. A failed first run must be retried.
+      if [[ ! -s ${state}/soulbeet.db || ! -f ${state}/.admin-initialized ]]; then
+        setup=$(docker run --rm -d --network=none --user ${soulbeet.user} \
+          --volume ${state}:/data --tmpfs /music --tmpfs /downloads \
+          --volume ${pkgs.soulbeet-tag}/bin/soulbeet-tag:/init-admin:ro \
+          --env IP=127.0.0.1 --env PORT=${port} ${soulbeet.image})
+        trap 'docker rm -f "$setup" >/dev/null' EXIT
+        docker exec -i "$setup" /init-admin init-admin "http://127.0.0.1:${port}" \
+          < "$CREDENTIALS_DIRECTORY/admin-password"
+        docker stop "$setup" >/dev/null
+        trap - EXIT
+        install -m 0600 /dev/null ${state}/.admin-initialized
+      fi
+
+      # Keep the Soulseek password and slskd web credentials out of the container.
       {
         if [[ -n "''${SLSKD_API_KEY:-}" ]]; then
           printf 'SLSKD_URL=http://127.0.0.1:${slskd.environment.SLSKD_HTTP_PORT}\nSLSKD_API_KEY=%s\n' "$SLSKD_API_KEY"
@@ -147,7 +167,7 @@ in
     environment = {
       MUSIC_ROOT = music;
       SOULBEET_URL = "http://127.0.0.1:${port}";
-      inherit (config.virtualisation.oci-containers.containers.soulbeet.environment) NAVIDROME_URL;
+      inherit (soulbeet.environment) NAVIDROME_URL;
     };
   };
 

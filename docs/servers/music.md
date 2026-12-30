@@ -10,16 +10,18 @@ Soulbeet share the same slskd instance through Gluetun.
 1. Deploy with `just deploy <host>`. On `tubby`, open **Soulbeet** in the
    management dashboard with SSO access to `soulbeet`. On `faker`, run
    `ssh -N -L 8791:127.0.0.1:8791 faker` and open <http://127.0.0.1:8791>.
-2. Sign in to the standalone Soulbeet instance with the seeded `admin`
-   account and initial password `admin`. Change it immediately, before
-   granting anyone else access. SSO protects the website and Soulbeet
-   manages its own sessions and MCP consent.
+2. Sign in as `admin` with the host's `soulbeet/admin_password` from SOPS.
+   The first start sets this password in an isolated container before the
+   web service starts. A failed setup blocks startup. Restarts and changes
+   to this secret leave an existing password alone. SSO protects the
+   website and Soulbeet manages its own sessions and MCP consent.
 3. In **Settings → My Library**, set the personal folder to `/music`
    before linking Navidrome. This is the existing library root. Keeping it
    as one folder avoids creating overlapping libraries. Choose **Tag In-Place**
    for existing Lidarr albums. **Tag & Organize** can move them.
 4. Under **Settings → Account**, connect the Navidrome account with the
-   same username. Use a Navidrome admin for immediate scans. Keep Discovery,
+   same username. Once linked, use the Navidrome password to sign in.
+   Use a Navidrome admin for immediate scans. Keep Discovery,
    automatic FLAC upgrades and one-star deletion off. Under **Connections**,
    use Soulseek as the only download source.
 5. For automatic Lidarr tagging, supply the linked account's login as

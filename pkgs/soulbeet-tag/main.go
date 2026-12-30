@@ -1,4 +1,4 @@
-// The Lidarr hook leaves one event per album. Only this oneshot needs credentials.
+// The Lidarr hook leaves one event per album for the Soulbeet import worker.
 package main
 
 import (
@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -285,8 +286,57 @@ func run() error {
 	return nil
 }
 
+// The isolated first start has no Navidrome login or other backend credentials.
+// OAuth discovery is blocked while the seeded account still needs a password.
+func (s *api) initAdmin(input io.Reader) error {
+	const discovery = "/.well-known/oauth-authorization-server"
+	for attempt := 0; ; attempt++ {
+		err := s.call("/api/auth/options", nil, nil)
+		if err == nil {
+			break
+		}
+		if attempt == 59 {
+			return err
+		}
+		time.Sleep(time.Second)
+	}
+	if s.call(discovery, nil, nil) == nil {
+		return nil
+	}
+	var account struct {
+		Change bool `json:"password_change_required"`
+	}
+	const seed = "admin"
+	if err := s.call("/api/auth/login", map[string]string{"username": seed, "password": seed}, &account); err != nil {
+		return err
+	}
+	if !account.Change {
+		return errors.New("Soulbeet did not request a first-run password change")
+	}
+	raw, err := io.ReadAll(input)
+	if err != nil {
+		return err
+	}
+	password := strings.TrimRight(string(raw), "\r\n")
+	if password == "" || password == seed {
+		return errors.New("invalid initial Soulbeet admin password")
+	}
+	change := map[string]string{"current_password": seed, "password": password}
+	if err := s.call("/api/users/password", change, nil); err != nil {
+		return err
+	}
+	return s.call(discovery, nil, nil)
+}
+
 func main() {
-	if err := run(); err != nil {
+	var err error
+	if len(os.Args) == 3 && os.Args[1] == "init-admin" {
+		s := api{os.Args[2], http.Header{}}
+		err = s.initAdmin(os.Stdin)
+	} else {
+		err = run()
+	}
+	if err != nil {
 		log.Fatal(err)
 	}
 }
