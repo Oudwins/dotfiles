@@ -56,7 +56,16 @@ in
           };
         }
       ];
-      limits_config.retention_period = "30d";
+      limits_config = {
+        retention_period = "30d";
+        # Loki already makes service.name a label.
+        otlp_config.resource_attributes.attributes_config = [
+          {
+            action = "index_label";
+            attributes = [ "host.name" ];
+          }
+        ];
+      };
       # The compactor is what deletes logs past their retention.
       compactor = {
         retention_enabled = true;
@@ -67,7 +76,7 @@ in
 
   services.prometheus = {
     listenAddress = "127.0.0.1";
-    extraFlags = [ "--web.enable-remote-write-receiver" ];
+    extraFlags = [ "--web.enable-otlp-receiver" ];
   };
 
   services.grafana.provision.datasources.settings.datasources = [
@@ -83,8 +92,8 @@ in
     addSSL = true;
     locations = {
       "/".return = "404";
-      "= /loki/api/v1/push" = push lokiPort;
-      "= /api/v1/write" = push config.services.prometheus.port;
+      "= /otlp/v1/logs" = push lokiPort;
+      "= /api/v1/otlp/v1/metrics" = push config.services.prometheus.port;
     };
   };
 }

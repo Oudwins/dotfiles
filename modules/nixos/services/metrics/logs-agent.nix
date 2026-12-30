@@ -1,75 +1,75 @@
 # Pushes this server's journal to my.telemetry.url, the Loki of ./ingest.nix on
-# tubby. Logs are labelled with host, unit and level; container, user_unit and
-# identifier are structured metadata:
+# tubby. Logs are labelled with host_name and service_name (the systemd unit);
+# container, user_unit, identifier and detected_level are structured metadata:
 #
-#   {host="tubby", level="error"} | container="gluetun"
+#   {host_name="tubby"} | detected_level="error" | container="gluetun"
 {
   config,
+  lib,
   ...
 }:
+let
+  move = from: to: {
+    type = "move";
+    "if" = "${from} != nil";
+    inherit from to;
+  };
+  add = field: value: {
+    type = "add";
+    inherit field value;
+  };
+in
 {
-  imports = [ ./alloy.nix ];
+  imports = [ ./otel.nix ];
 
-  environment.etc."alloy/logs.alloy".text = ''
-    loki.source.journal "journal" {
-      // How far back it reads on first start, and catches up after an outage.
-      max_age       = "72h"
-      labels        = { host = ${builtins.toJSON config.networking.hostName} }
-      relabel_rules = loki.relabel.journal.rules
-      forward_to    = [loki.process.journal.receiver]
-    }
+  services.opentelemetry-collector.settings = {
+    receivers.journald = {
+      storage = "file_storage";
+      priority = "debug";
+      operators = [
+        {
+          type = "severity_parser";
+          parse_from = "body.PRIORITY";
+          overwrite_text = true;
+          mapping = {
+            fatal = lib.range 0 2;
+            error = 3;
+            warn = 4;
+            info = lib.range 5 6;
+            debug = 7;
+          };
+        }
+        (add ''resource["host.name"]'' config.networking.hostName)
+        (move "body._SYSTEMD_UNIT" ''resource["service.name"]'')
+        (add ''resource["service.name"]'' "kernel" // { "if" = ''body._TRANSPORT == "kernel"''; })
+        (move "body.CONTAINER_NAME" "attributes.container")
+        (move "body._SYSTEMD_USER_UNIT" "attributes.user_unit")
+        (move "body.SYSLOG_IDENTIFIER" "attributes.identifier")
+        # Last, as it replaces the journal's other fields.
+        (move "body.MESSAGE" "body")
+      ];
+    };
 
-    loki.relabel "journal" {
-      forward_to = []
-      rule {
-        source_labels = ["__journal__systemd_unit"]
-        target_label  = "unit"
-      }
-      // One value for units that get a new name each time, as every label value
-      // is a stream of its own in Loki.
-      rule {
-        source_labels = ["__journal__systemd_unit"]
-        regex         = "(session-|run-|systemd-coredump@).+\\.(scope|service)"
-        replacement   = "$1*.$2"
-        target_label  = "unit"
-      }
-      rule {
-        source_labels = ["__journal__transport"]
-        regex         = "(kernel)"
-        target_label  = "unit"
-      }
-      rule {
-        source_labels = ["__journal_priority_keyword"]
-        target_label  = "level"
-      }
-      rule {
-        source_labels = ["__journal_container_name"]
-        target_label  = "container"
-      }
-      rule {
-        source_labels = ["__journal__systemd_user_unit"]
-        target_label  = "user_unit"
-      }
-      rule {
-        source_labels = ["__journal_syslog_identifier"]
-        target_label  = "identifier"
-      }
-    }
+    # One value for units that get a new name each time, as every label value is a
+    # stream of its own in Loki.
+    processors."transform/units".log_statements = [
+      ''replace_pattern(resource.attributes["service.name"], "^(session-|run-|systemd-coredump@).+\\.(scope|service)$", "$$1*.$$2")''
+    ];
 
-    loki.process "journal" {
-      stage.structured_metadata {
-        values = { container = "", user_unit = "", identifier = "" }
-      }
-      forward_to = [loki.write.default.receiver]
-    }
+    exporters."otlp_http/logs" = {
+      endpoint = "${config.my.telemetry.url}/otlp";
+      retry_on_failure.max_elapsed_time = 0; # never give up
+      sending_queue = {
+        storage = "file_storage";
+        # Once the queue is full, stop reading the journal instead of dropping logs.
+        block_on_overflow = true;
+      };
+    };
 
-    loki.write "default" {
-      endpoint {
-        url = "${config.my.telemetry.url}/loki/api/v1/push"
-        // Retry forever: once its queue is full, Alloy stops reading the journal
-        // until it can send again. Restarting it during an outage loses that queue.
-        max_backoff_retries = 0
-      }
-    }
-  '';
+    service.pipelines.logs = {
+      receivers = [ "journald" ];
+      processors = [ "transform/units" ];
+      exporters = [ "otlp_http/logs" ];
+    };
+  };
 }

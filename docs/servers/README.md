@@ -210,17 +210,17 @@ This is kinda unsafe. Should probably fix at some point for better security
 ## Logs and metrics
 
 In `modules/nixos/services/metrics`, `logs-agent.nix` sends a server's journal to
-tubby and `metrics-agent.nix` its node exporter metrics. A server imports both, and
-needs the tailnet. Tubby keeps the logs in Loki for 30 days and the metrics in
-Prometheus. Read both in its Grafana. Faker runs the whole stack for itself, as a
-copy of tubby.
+tubby and `metrics-agent.nix` its node exporter metrics, both through the
+OpenTelemetry Collector. A server imports both, and needs the tailnet. Tubby keeps
+the logs in Loki for 30 days and the metrics in Prometheus. Read both in its
+Grafana. Faker runs the whole stack for itself, as a copy of tubby.
 
-Logs are labelled `host`, `unit` and `level`. Containers all log as
-`docker.service`, so filter those by metadata:
+Logs are labelled `host_name` and `service_name`, the systemd unit. Containers all
+log as `docker.service`, so filter those, like the level, by metadata:
 
 ```logql
-{host="tubby", level="error"}
-{host="tubby", unit="docker.service"} | container="gluetun"
+{host_name="tubby"} | detected_level="error"
+{host_name="tubby", service_name="docker.service"} | container="gluetun"
 ```
 
 ## Backups

@@ -1,26 +1,48 @@
-# Pushes this server's metrics to my.telemetry.url, the Prometheus of ./ingest.nix
-# on tubby. They come from the node exporter built into Alloy.
+# Runs a node exporter and pushes its metrics to my.telemetry.url, the Prometheus
+# of ./ingest.nix on tubby. The collector's own host metrics lack memory and IO
+# pressure.
 {
   config,
   ...
 }:
+let
+  node = config.services.prometheus.exporters.node;
+in
 {
-  imports = [ ./alloy.nix ];
+  imports = [ ./otel.nix ];
 
-  environment.etc."alloy/metrics.alloy".text = ''
-    prometheus.exporter.unix "node" {
-      enable_collectors = ["systemd"]
-    }
+  services.prometheus.exporters.node = {
+    enable = true;
+    listenAddress = "127.0.0.1";
+    enabledCollectors = [ "systemd" ];
+  };
 
-    prometheus.scrape "node" {
-      targets    = prometheus.exporter.unix.node.targets
-      forward_to = [prometheus.remote_write.default.receiver]
-    }
-
-    prometheus.remote_write "default" {
-      endpoint {
-        url = "${config.my.telemetry.url}/api/v1/write"
+  services.opentelemetry-collector.settings = {
+    receivers.prometheus.config.scrape_configs = [
+      {
+        job_name = "node";
+        static_configs = [
+          {
+            targets = [ "${node.listenAddress}:${toString node.port}" ];
+            labels.instance = config.networking.hostName;
+          }
+        ];
       }
-    }
-  '';
+    ];
+
+    exporters."otlp_http/metrics" = {
+      endpoint = "${config.my.telemetry.url}/api/v1/otlp";
+      retry_on_failure.max_elapsed_time = 0; # never give up
+      sending_queue = {
+        storage = "file_storage";
+        # Prometheus rejects samples that arrive out of order.
+        num_consumers = 1;
+      };
+    };
+
+    service.pipelines.metrics = {
+      receivers = [ "prometheus" ];
+      exporters = [ "otlp_http/metrics" ];
+    };
+  };
 }
