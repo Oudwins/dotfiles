@@ -8,8 +8,6 @@
     (configLib.relativeToRoot "roles/local-vm/hardware-configuration.nix")
     (configLib.relativeToRoot "roles/local-vm")
     (configLib.relativeToRoot "modules/nixos/core/tailscale.nix")
-    (configLib.relativeToRoot "modules/nixos/services/metrics/logs-agent.nix")
-    (configLib.relativeToRoot "modules/nixos/services/metrics/metrics-agent.nix")
 
     # Users
     (configLib.relativeToRoot "users/tmx/server.nix")

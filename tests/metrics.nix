@@ -35,7 +35,7 @@ let
     my.domain = "test";
     my.email = "tmx@test";
     my.tailnet = "test.ts.net";
-    my.telemetry.url = lib.mkForce "http://telemetry.t.test";
+    my.telemetry.url = "http://telemetry.t.test";
     networking.hosts."100.64.0.1" = [ "telemetry.t.test" ];
   };
 in

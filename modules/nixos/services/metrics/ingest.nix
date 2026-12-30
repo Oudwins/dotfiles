@@ -20,9 +20,6 @@ let
   };
 in
 {
-  # This server's own agents push here too.
-  my.telemetry.url = "https://${domain}";
-
   services.loki = {
     enable = true;
     configuration = {

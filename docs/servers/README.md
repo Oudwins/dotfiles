@@ -211,9 +211,9 @@ This is kinda unsafe. Should probably fix at some point for better security
 
 In `modules/nixos/services/metrics`, `logs-agent.nix` sends a server's journal to
 tubby and `metrics-agent.nix` its node exporter metrics, both through the
-OpenTelemetry Collector. A server imports both, and needs the tailnet. Tubby keeps
-the logs in Loki for 30 days and the metrics in Prometheus. Read both in its
-Grafana. Faker runs the whole stack for itself, as a copy of tubby.
+OpenTelemetry Collector. Every server but the dev VMs and iss imports both, and
+needs the tailnet. Tubby keeps the logs in Loki for 30 days and the metrics in
+Prometheus. Read both in its Grafana.
 
 Logs are labelled `host_name` and `service_name`, the systemd unit. Containers all
 log as `docker.service`, so filter those, like the level, by metadata:
