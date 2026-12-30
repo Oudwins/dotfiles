@@ -11,7 +11,6 @@ pkgs: rec {
   btca = pkgs.callPackage ./btca/package.nix { };
   caldav-mcp = pkgs.callPackage ./caldav-mcp/package.nix { };
   cli-proxy-api = pkgs.callPackage ./cli-proxy-api/package.nix { };
-  cpa-session-recorder = pkgs.callPackage ./cpa-session-recorder/package.nix { };
   executor = pkgs.callPackage ./executor/package.nix { };
   jsonc2json = pkgs.callPackage ./jsonc2json/package.nix { };
   mail-dns = pkgs.callPackage ./mail-dns/package.nix { };
