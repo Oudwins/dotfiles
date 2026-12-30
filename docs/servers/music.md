@@ -1,47 +1,74 @@
 # Music imports
 
-On `tubby` and `faker`, Navidrome scans both parts of the music library.
+On `tubby` and `faker`, Lidarr manages albums in `Music/Albums`. Soulbeet
+uses its bundled Beets to tag those albums in place and files manual downloads
+under `Music/Imports`. Navidrome serves both from one library. Tubifarry and
+Soulbeet share the same slskd instance through Gluetun.
 
-- Lidarr manages albums in `Music/Albums` on new installations. Tubifarry
-  connects Lidarr to Soulseek through slskd. Beets tags albums in place.
-- [MusicGrabber](https://gitlab.com/g33kphr33k/MusicGrabber) handles manual
-  singles and playlists in `Music/Imports`. It applies its own tags and keeps
-  the source audio format by default. It can read Lidarr albums and completed
-  slskd downloads, and only has write access to `Imports` within the library.
+## Set up one listener
+
+1. Deploy with `just deploy <host>`. On `tubby`, open **Soulbeet** in the
+   management dashboard with SSO access to `soulbeet`. On `faker`, run
+   `ssh -N -L 8791:127.0.0.1:8791 faker` and open <http://127.0.0.1:8791>.
+2. Sign in to the standalone Soulbeet instance with the seeded `admin`
+   account and initial password `admin`. Change it immediately, before
+   granting anyone else access. SSO protects the website and Soulbeet
+   manages its own sessions and MCP consent.
+3. In **Settings → My Library**, set the personal folder to `/music`
+   before linking Navidrome. This is the existing library root. Keeping it
+   as one folder avoids creating overlapping libraries. Choose **Tag In-Place**
+   for existing Lidarr albums. **Tag & Organize** can move them.
+4. Under **Settings → Account**, connect the Navidrome account with the
+   same username. Use a Navidrome admin for immediate scans. Keep Discovery,
+   automatic FLAC upgrades and one-star deletion off. Under **Connections**,
+   use Soulseek as the only download source.
+5. For automatic Lidarr tagging, supply the linked account's login as
+   `soulbeet/login` in the host's encrypted SOPS YAML and declare
+   `sops.secrets."soulbeet/login" = { };` in its Nix configuration.
+   Alternatively use a root-only `/etc/soulbeet.json` with mode `0600`.
+   Both expect the same JSON object.
+
+   ```json
+   {"username":"admin","password":"<linked Navidrome password>"}
+   ```
+
+   Run `sudo systemctl start soulbeet-import.service` after adding the
+   credential. Systemd passes it to the worker through `LoadCredential`.
+   Without it, Lidarr events wait on disk and manual imports remain available.
+   The worker disables Discovery and automatic upgrades on setup and when
+   processing imports. Back up `/var/lib/soulbeet` including `secret.key`.
 
 ## Import a playlist
 
-Deploy with `just deploy <host>`. On `tubby`, open **MusicGrabber** in the
-management dashboard with SSO access to `musicgrabber`. On `faker`, run
-`ssh -N -L 8791:127.0.0.1:8791 faker` and open <http://127.0.0.1:8791>.
-Keep the service on loopback. Its default single-user mode has no login.
+Open **Library → Import Playlist**, paste a public Spotify playlist link,
+then **Preview**. Check the selection and track count before importing.
+Soulbeet reads up to 100 tracks from Spotify's public preview and can collapse
+repeated tracks. It reuses existing songs, searches for missing ones through
+slskd and fills the Navidrome playlist as imports finish. Private playlists
+and exact copies of long playlists are outside this workflow.
 
-1. For duplicate checks across the library, enter your
-   Navidrome credentials under **Settings → Connections → Navidrome** and
-   select **Test Connection**. In Navidrome's **Players**, enable **Report
-   Real Path** for MusicGrabber and test again. This lets M3U entries point
-   to existing files. Immediate rescans require a Navidrome admin account.
-   Scheduled scans work with a regular account or without this connection.
-2. In **Bulk Import**, paste a public Spotify playlist link and review the
-   tracks. Spotify supplies the list. MusicGrabber searches the enabled
-   sources for missing tracks.
-3. Choose to create an M3U, give it a name and enable **Save files to
-   Playlists folder** to use `Music/Imports/Playlists`. Start the import
-   and check the queue for any unmatched tracks. Use **Watched Playlists**
-   only if you want repeated imports.
+## Review tags in the UI or with an agent
 
-MusicGrabber reads Lidarr's API key at startup. Restart `musicgrabber.service`
-after changing that key. Its web sources use the host's network connection.
-Only the Soulseek traffic goes through Gluetun.
+- Open **Activity → Imports**. **Needs a source** asks which file to use.
+  Under **Needs a match**, select **Choose match** to compare editions,
+  paste a MusicBrainz ID or edit tags. Check **Failed** for lookup errors.
+- Connect an OAuth-capable MCP client to the Soulbeet origin followed by
+  `/mcp`. On the SSH tunnel use `http://127.0.0.1:8791/mcp`. Check
+  **Settings → System** for security warnings if authorization fails.
+- Use `get_library_import` and `resolve_library_import_item` for Lidarr
+  imports. For download jobs use `get_batch`, `get_import_choices` and
+  `resolve_import`. Preview changes to indexed music with `retag_tracks`
+  and `dry_run: true`. Keep `relocate: false` for Lidarr albums.
+- Writing tags requires **Settings → Account → Connected apps → Allow
+  managing library files**. This also permits moves and deletions. Limit
+  the tools exposed to the agent in your MCP client.
 
 ## Enable Soulseek on one host
 
-Supply a root-only environment file. For SOPS, add the multiline value
-`slskd/env_file` to the host's encrypted YAML in nix-secrets and declare
-`sops.secrets."slskd/env_file" = { };` in that host's Nix configuration.
-Alternatively, put the file at `/etc/slskd.env` on the server with mode
-`0600`. Use unquoted values, one per line. Generate credentials without
-backslashes or surrounding whitespace so Docker and systemd read them alike.
+Supply `slskd/env_file` in the host's encrypted SOPS YAML and declare
+`sops.secrets."slskd/env_file" = { };` or install a root-only
+`/etc/slskd.env` with mode `0600`. Use unquoted values without backslashes
+or surrounding whitespace so Docker and systemd read them alike.
 
 ```dotenv
 SLSKD_SLSK_USERNAME=<Soulseek username>
@@ -51,42 +78,39 @@ SLSKD_PASSWORD=<slskd web password>
 SLSKD_API_KEY=<random API key, e.g. 32 random bytes encoded as hex>
 ```
 
-Without the file, slskd stays off. MusicGrabber's other sources and Beets
-still work. Use separate Soulseek accounts if both hosts run concurrently.
-slskd exposes its web API on loopback port 5030. No library directories
-are shared with peers and no incoming peer port is forwarded.
-
-Systemd cleans up files in `media/soulseek/complete` after 14 days of
-inactivity, including files that failed to import. Retry failed imports
-within that window. This rule leaves incomplete downloads and the music
-library alone.
-
-MusicGrabber uses the slskd web login. Tubifarry uses the slskd API key.
-If you add the file after deployment or rotate credentials, run these
-commands on the server.
+Without this file slskd stays off. Use separate Soulseek accounts if both
+hosts run concurrently. The slskd API listens on loopback port 5030.
+No library directories are shared with peers and no incoming peer port
+is forwarded. Completed downloads have no age-based cleanup so files waiting
+for review survive. Check disk usage and discard unwanted downloads in Soulbeet.
 
 ```sh
-sudo systemctl restart slskd.service lidarr-music.service musicgrabber.service
-sudo journalctl -u slskd -u lidarr-music -u musicgrabber -n 50
+sudo systemctl restart slskd.service lidarr-music.service soulbeet.service
+sudo journalctl -u slskd -u lidarr-music -u soulbeet -u soulbeet-import -n 50
 ```
 
-The setup job adds missing entries named **Soulseek** under both Indexers
-and Download Clients and **Beets** under Connect. It preserves existing
-entries. If the API key changes, also update both Soulseek entries in Lidarr.
-Test both connections in Lidarr settings.
+Soulbeet seeds the slskd connection once. After rotating the key, update
+**Settings → Connections** and both **Soulseek** entries in Lidarr.
+Leave Tubifarry's **Inclusive** option off so it ignores unrelated transfers.
 
-A fresh Lidarr uses its first quality and metadata profiles and enables
-**Rename Tracks** so each release gets its own folder. For existing libraries,
-check that the naming templates put albums in separate folders. Tracks directly
-under the artist folder are tagged as singles to avoid changing other albums.
-Keep `Music/Imports` outside Lidarr's roots and leave Lidarr's
-**Write Audio Tags** disabled. Each Lidarr service start restores the version
-of Tubifarry pinned in Nix.
+## Lidarr tagging
 
-## Review tagging
+The setup job adds missing **Soulseek** indexer and download client entries
+and a **Soulbeet** Connect script. A fresh library uses the first quality and
+metadata profiles and enables **Rename Tracks**. Keep the root at
+`Music/Albums`, use one directory per album and disable **Write Audio Tags**.
+Existing roots and naming settings are preserved.
 
-Beets looks up a Lidarr album by its MusicBrainz release ID when available.
-Uncertain matches retain their original tags. Lidarr imports with hard links
-are skipped to protect seeded files. Review skipped paths in
-`/var/lib/lidarr/.config/Lidarr/beets-review.log`. Picard is useful for
-manually resolving those exceptions.
+Every minute the worker checks `/var/lib/soulbeet-queue` and submits one
+artist at a time. Scanning the parent lets Beets group the album correctly.
+A busy or unavailable service leaves the event queued. After a Soulbeet
+restart, resume any paused batch under **Activity → Imports**.
+
+If Lidarr replaces a file at the same path, a normal scan skips it. The
+worker asks Soulbeet to rematch the indexed album using Lidarr's release
+ID when available. This requires the default Navidrome library and an exact
+match between its album files and the files Lidarr just imported. A partial
+upgrade, a split album or a failed match leaves a `.review` event and
+logs the track in `journalctl -u soulbeet-import`. Open **Fix Metadata**
+on the existing album or use `retag_tracks` through MCP. These updates
+are separate from the new-import queue.

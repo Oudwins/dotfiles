@@ -8,7 +8,6 @@ let
   inherit (lidarr) user group dataDir;
   music = config.services.navidrome.settings.MusicFolder;
   downloads = "${config.my.services.baseDataDir}/media/soulseek";
-  reviewLog = "${dataDir}/beets-review.log";
   slskdEnv = config.sops.secrets."slskd/env_file".path or "/etc/slskd.env";
   slskdPort = "5030";
 
@@ -16,71 +15,13 @@ let
     url = "https://github.com/TypNull/Tubifarry/releases/download/v2.4.0/Tubifarry-v2.4.0.net8.0.zip";
     hash = "sha256-D7CxyWyVExGkFNq+kzz/4yH0qRa3MrtHsr7XuQ+5YcI=";
   };
-
-  beets = (pkgs.formats.yaml { }).generate "beets.yaml" {
-    directory = music;
-    plugins = [
-      "musicbrainz"
-      "fetchart"
-      "embedart"
-    ];
-    import = {
-      copy = false;
-      remux_mp3_in_wav = false;
-      write = true;
-      quiet = true;
-      quiet_fallback = "skip";
-      resume = false;
-      duplicate_action = "keep";
-      log = reviewLog;
-    };
-  };
-
-  tag = pkgs.writeShellApplication {
-    name = "music-tag";
-    runtimeInputs = [
-      pkgs.beets
-      pkgs.findutils
-      pkgs.util-linux
-    ];
-    text = ''
-      export BEETSDIR="${dataDir}/beets"
-      case "''${lidarr_eventtype:-}" in
-        Test) exit 0 ;;
-        AlbumDownload)
-          IFS='|' read -ra tracks <<< "''${lidarr_addedtrackpaths:?}"
-          album=''${tracks[0]%/*}
-          # Find the common album directory for multi-disc releases.
-          for track in "''${tracks[@]}"; do
-            while [[ "$track" != "$album/"* && "$album" == */* ]]; do
-              album=''${album%/*}
-            done
-          done
-          if [[ "$album" == "''${lidarr_artist_path:?}/"* && -n "''${lidarr_albumrelease_mbid:-}" ]]; then
-            tracks=("$album")
-            set -- --flat --search-id "$lidarr_albumrelease_mbid" "$album"
-          else
-            set -- --singletons "''${tracks[@]}"
-          fi
-          # An in-place write to a hard link also changes the torrent being seeded.
-          if [[ -n $(find "''${tracks[@]}" -type f -links +1 -print -quit) ]]; then
-            printf 'skip %s\n' "''${tracks[@]}" >> "${reviewLog}"
-            exit 0
-          fi ;;
-        *) exit 0 ;;
-      esac
-      exec flock "${dataDir}/beets.lock" beet -c ${beets} import "$@"
-    '';
-  };
 in
 {
   systemd.tmpfiles.rules = [
-    "d ${music}/Albums 0775 ${user} ${group} -"
-    "d ${dataDir}/beets 0700 ${user} ${group} -"
+    "d ${music}/Albums 2775 ${user} ${group} -"
     "d /var/lib/slskd 0700 torrenter ${group} -"
     "d ${downloads} 2770 torrenter ${group} -"
-    # MusicGrabber copies completed files. Keep staging copies for import retries.
-    "d ${downloads}/complete 2770 torrenter ${group} 14d"
+    "d ${downloads}/complete 2770 torrenter ${group} -"
     "d ${downloads}/incomplete 2770 torrenter ${group} -"
   ];
 
@@ -117,9 +58,8 @@ in
     ${pkgs.unzip}/bin/unzip -oq ${tubifarry} -d "$dir"
   '';
 
-  environment.systemPackages = [ tag ];
   systemd.services.lidarr-music = {
-    description = "Register Beets and Tubifarry providers in Lidarr";
+    description = "Register Soulbeet and Tubifarry providers in Lidarr";
     wantedBy = [ "multi-user.target" ];
     after = [
       "lidarr.service"
@@ -155,7 +95,7 @@ in
           .[] | select(.implementation == $impl) | .name = $name |
           if $impl == "CustomScript" then
             .onReleaseImport = true | .onUpgrade = true |
-            (.fields[] | select(.name == "path")).value = "/run/current-system/sw/bin/music-tag"
+            (.fields[] | select(.name == "path")).value = "/run/current-system/sw/bin/lidarr-soulbeet"
           else
             if $impl == "SlskdClient" then .enable = true else . end |
             (.fields[] | select(.name == "baseUrl")).value = "http://127.0.0.1:${slskdPort}" |
@@ -166,7 +106,7 @@ in
       # Only set defaults for a new library.
       roots=$(api rootfolder --retry-connrefused --retry 5)
       if jq -e 'length == 0' <<< "$roots" >/dev/null; then
-        # Lidarr's default naming templates keep each release in its own folder for Beets.
+        # Lidarr's default naming templates keep each release in its own folder for Soulbeet.
         naming=$(api config/naming)
         jq '.renameTracks = true' <<< "$naming" |
           api "config/naming/$(jq -r '.id' <<< "$naming")" -X PUT --data-binary @- >/dev/null
@@ -176,7 +116,7 @@ in
           '{name:"Albums", path:$path, defaultQualityProfileId:$quality, defaultMetadataProfileId:$metadata}' |
           api rootfolder --data-binary @- >/dev/null
       fi
-      register notification CustomScript Beets
+      register notification CustomScript Soulbeet
       if [[ -n "''${SLSKD_API_KEY:-}" ]]; then
         register downloadclient SlskdClient Soulseek
         register indexer SlskdIndexer Soulseek

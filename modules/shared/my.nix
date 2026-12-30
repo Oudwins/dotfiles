@@ -141,7 +141,7 @@ in
       media = subdomains {
         prowlarr = "prowlarr";
         lidarr = "lidarr";
-        musicgrabber = "musicgrabber";
+        soulbeet = "soulbeet";
         radarr = "radarr";
         sonarr = "sonarr";
         bazarr = "bazarr";

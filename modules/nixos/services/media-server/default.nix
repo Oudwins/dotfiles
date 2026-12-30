@@ -3,7 +3,7 @@
     ./custom.nix
     ./arr-sso.nix
     ./music.nix
-    ./musicgrabber.nix
+    ./soulbeet.nix
   ];
   config.my.media_server.enable = true;
 }
