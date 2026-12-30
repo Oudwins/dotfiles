@@ -42,14 +42,6 @@ let
       remux_mp3_in_wav = false;
       duplicate_action = "skip";
     };
-    # Override every path rule in the pinned image, including multi-disc compilations.
-    paths = {
-      "comp:true disctotal:2.." = "Imports/Compilations/$album%aunique{}/Disc $disc/$track $title";
-      comp = "Imports/Compilations/$album%aunique{}/$track $title";
-      "disctotal:2.." = "Imports/$albumartist/$album%aunique{}/Disc $disc/$track $title";
-      default = "Imports/$albumartist/$album%aunique{}/$track $title";
-      singleton = "Imports/$artist/%if{$album,$album%aunique{},Non-Album}/$title";
-    };
   };
 in
 {
@@ -58,7 +50,6 @@ in
   systemd.tmpfiles.rules = [
     "d ${state} 0700 ${user} ${group} -"
     "d ${queue} 0700 ${user} ${group} -"
-    "d ${music}/Imports 2775 ${user} ${group} -"
     "d ${imports} 2750 ${user} ${group} -"
     "a+ ${imports} - - - - d:u:${navidrome.user}:r-x"
     # Docker uses a numeric UID. The host's media group has a dynamic GID.
