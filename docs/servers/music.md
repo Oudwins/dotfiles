@@ -120,14 +120,21 @@ through Gluetun, registering the name on first use. To use an existing
 account, replace these values before deployment. Use single-line values
 without quotes and a different account on each concurrent host.
 
-The slskd web login is `admin` with `slskd/web_password`. Its API listens
-on loopback port 5030. SOPS renders a separate environment file with only
-`slskd/api_key` for the two clients. Lidarr generates its own API key
-locally and the setup job reads it directly from Lidarr's configuration.
+On Tubby, open **Management → Soulseek** in Glance. After SSO, sign in
+to slskd as `admin` with `slskd/web_password` from SOPS. **Downloads**
+shows queued, active, successful and failed transfers. Check Lidarr's
+**Activity → History** for album imports and Soulbeet's **Activity → Imports**
+for tagging decisions. Hosts without SSO keep the UI on loopback only.
 
-No library directories are shared with peers and no incoming peer port
-is forwarded. Completed downloads have no age-based cleanup so files waiting
-for review survive. Check disk usage and discard unwanted downloads in Soulbeet.
+Lidarr and Soulbeet use the local API on port 5030. SOPS renders a separate
+environment file with only `slskd/api_key` for the two clients. Lidarr
+generates its own API key locally and the setup job reads it directly
+from Lidarr's configuration.
+
+By default, slskd shares no downloads or library folders with Soulseek peers.
+No incoming peer port is forwarded. Completed downloads have no age-based
+cleanup so files waiting for review survive. Check disk usage and discard
+unwanted downloads in Soulbeet.
 
 ```sh
 sudo systemctl restart slskd.service lidarr-music.service soulbeet.service
