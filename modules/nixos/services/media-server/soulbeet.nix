@@ -192,6 +192,30 @@ in
     };
   };
 
+  systemd.services.navidrome-lyrics = {
+    description = "Configure and enable the Navidrome lyrics plugin";
+    # Rerun on every Navidrome start, even if listener provisioning fails.
+    wantedBy = [ "navidrome.service" ];
+    partOf = [ "navidrome.service" ];
+    wants = [ "navidrome-soulbeet.service" ];
+    after = [
+      "navidrome.service"
+      "navidrome-soulbeet.service"
+    ];
+    environment = {
+      inherit (soulbeet.environment) NAVIDROME_URL;
+      LYRICS_PLUGIN = "${navidrome.settings.Plugins.Folder}/${pkgs.nd-lyrics.pname}.ndp";
+      LYRICS_CONFIG = "${pkgs.nd-lyrics}/share/config.json";
+    };
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      DynamicUser = true;
+      LoadCredential = adminPassword;
+      ExecStart = "${pkgs.soulbeet-tag}/bin/soulbeet-tag lyrics";
+    };
+  };
+
   systemd.services.soulbeet = {
     requires = [ "navidrome-soulbeet.service" ];
     after = [
