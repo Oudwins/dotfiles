@@ -593,9 +593,12 @@ in
       enable = true;
       user = musicStreamingUser;
       group = mediaGroup;
+      plugins = [ pkgs.nd-lyrics ];
       # Configured as per: https://www.navidrome.org/docs/usage/configuration-options/
       settings = {
         MusicFolder = "${mediaDir}/library/Music";
+        # The plugin goes before embedded tags, which are often plain text.
+        LyricsPriority = ".ttml,.yaml,.yml,.elrc,.lrc,.srt,.txt,${pkgs.nd-lyrics.pname},embedded";
       };
       # environmentFile = {};
     };

@@ -15,6 +15,7 @@ pkgs: rec {
   executor = pkgs.callPackage ./executor/package.nix { };
   jsonc2json = pkgs.callPackage ./jsonc2json/package.nix { };
   mail-dns = pkgs.callPackage ./mail-dns/package.nix { };
+  nd-lyrics = pkgs.callPackage ./nd-lyrics/package.nix { };
   agent-vault = pkgs.callPackage ./agent-vault/package.nix { };
   agent-vault-service = pkgs.callPackage ./agent-vault-service/package.nix { inherit agent-vault; };
   agent-vault-clients = pkgs.callPackage ./agent-vault-clients/package.nix { };

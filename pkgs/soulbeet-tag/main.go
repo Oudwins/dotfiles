@@ -406,11 +406,13 @@ func main() {
 		err = provisionLidarr()
 	case len(os.Args) == 2 && os.Args[1] == "navidrome":
 		err = provisionNavidrome()
+	case len(os.Args) == 2 && os.Args[1] == "lyrics":
+		err = provisionLyrics()
 	case len(os.Args) == 3 && os.Args[1] == "init-admin":
 		s := api{os.Args[2], http.Header{}}
 		err = s.initAdmin(os.Stdin)
 	default:
-		log.Fatal("usage: soulbeet-tag [lidarr | navidrome | init-admin URL]")
+		log.Fatal("usage: soulbeet-tag [lidarr | navidrome | lyrics | init-admin URL]")
 	}
 	if err != nil {
 		log.Fatal(err)

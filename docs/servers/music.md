@@ -166,6 +166,19 @@ SQLite database and installs the `nix_listener_quality` trigger for new
 accounts. Check the settings schema and application defaults before
 upgrading the image. Back up the Soulbeet data directory first.
 
+## Lyrics
+
+Navidrome looks for a lyrics file beside the track, then asks the
+[nd-lyrics](https://github.com/J0R6IT0/navidrome-lyrics-plugin) plugin, then
+reads embedded tags. The plugin sends track details to lrc.red and LRCLIB
+when a client such as Symfonium requests lyrics. Navidrome's own web UI
+does not show them.
+
+The `navidrome-lyrics` setup job configures and enables the plugin whenever
+Navidrome starts, including after a plugin update. It saves the plugin's own
+default settings, allows all users and libraries, and leaves write access
+off. The next start replaces changes made in **Plugins → Lyrics**.
+
 ## Lidarr tagging
 
 The setup job adds missing **Soulseek** indexer and download client entries
