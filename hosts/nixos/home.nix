@@ -15,6 +15,7 @@
       imports = [
         ../../users/tmx/home.nix
         ../../modules/home/linux
+        ../../modules/home/common/executor/soulbeet.nix
         inputs.clips.homeManagerModules.default
         inputs.graphvim.homeManagerModules.default
       ];
