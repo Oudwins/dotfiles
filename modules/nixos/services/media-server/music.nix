@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   pkgs,
   ...
 }:
@@ -10,6 +11,8 @@ let
   downloads = "${config.my.services.baseDataDir}/media/soulseek";
   slskdKey = config.sops.templates."slskd-api.env".path;
   slskdPort = "5030";
+  slskdHost = "${config.my.services.media.slskd.subdomain}.${config.my.server.location}.${config.my.domain}";
+  sso = config.my.sso.enabledFor "slskd";
 
   tubifarry = pkgs.fetchurl {
     url = "https://github.com/TypNull/Tubifarry/releases/download/v2.4.0/Tubifarry-v2.4.0.net8.0.zip";
@@ -50,7 +53,7 @@ in
     "d ${downloads}/incomplete 2770 torrenter ${group} -"
   ];
 
-  # Share Transmission's VPN namespace. Only local clients need the API.
+  # Share Transmission's VPN namespace. Keep direct access on loopback.
   virtualisation.oci-containers.containers = {
     gluetun.ports = [ "127.0.0.1:${slskdPort}:${slskdPort}" ];
     slskd = {
@@ -81,6 +84,28 @@ in
 
   # Gluetun's network namespace may still be starting when Docker runs slskd.
   systemd.services.slskd.serviceConfig.RestartSec = 5;
+
+  my.sso.proxy.${slskdHost} = lib.mkIf sso { service = "slskd"; };
+  services.nginx.virtualHosts.${slskdHost} = lib.mkIf sso {
+    useACMEHost = "${config.my.server.location}.${config.my.domain}";
+    forceSSL = true;
+    # SignalR puts session tokens in URLs, including failed reconnects.
+    extraConfig = ''
+      access_log off;
+      error_log /dev/null;
+    '';
+    locations."/" = {
+      proxyPass = "http://127.0.0.1:${slskdPort}";
+      proxyWebsockets = true;
+    };
+  };
+  my.dashboard.services.slskd = lib.mkIf sso {
+    label = "Soulseek";
+    description = "slskd downloads and transfers";
+    url = "https://${slskdHost}/downloads";
+    category = "management";
+    icon = "slskd";
+  };
 
   # Install Tubifarry if missing and preserve its own updates across restarts.
   systemd.services.lidarr.preStart = ''
