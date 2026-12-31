@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 )
 
@@ -17,10 +18,25 @@ func TestProvisionLidarr(t *testing.T) {
 	t.Setenv("LIDARR_CONFIG", config)
 	t.Setenv("LIDARR_QUALITY", `{"preferred":["MP3-320","AAC-256"],"fallback":["FLAC","ALAC"]}`)
 	t.Setenv("MUSIC_ROOT", "/music")
-	t.Setenv("SLSKD_URL", "http://localhost:5030")
 	t.Setenv("SLSKD_API_KEY", "test")
+	var probes atomic.Int32
+	slskd := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v0/server" || r.Header.Get("X-API-Key") != "test" {
+			t.Error("unexpected slskd probe")
+		}
+		json.NewEncoder(w).Encode(map[string]bool{"isConnected": true, "isLoggedIn": probes.Add(1) > 1})
+	}))
+	defer slskd.Close()
+	t.Setenv("SLSKD_URL", slskd.URL)
 	saved := map[string]map[string]any{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/ping" {
+			w.Write([]byte(`{"status":"OK"}`))
+			return
+		}
+		if probes.Load() < 2 {
+			t.Error("provisioned before Soulseek login")
+		}
 		if r.Header.Get("X-Api-Key") != "fixture" {
 			t.Error("missing key")
 		}

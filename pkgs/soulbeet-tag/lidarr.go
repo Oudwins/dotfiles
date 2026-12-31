@@ -1,15 +1,57 @@
 package main
 
 import (
+	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 )
 
+// Docker can still be pulling slskd when systemd starts this oneshot.
+// Tubifarry validates the client against a logged-in Soulseek session.
+func waitForMusic(lidarrURL, slskdURL, key string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	lidarr := api{lidarrURL, http.Header{}}
+	slskd := api{slskdURL, http.Header{"X-Api-Key": {key}}}
+	const interval = 5 * time.Second
+	probe := func(service *api, path string, result any) error {
+		req, stop := context.WithTimeout(ctx, interval)
+		defer stop()
+		return service.requestContext(req, http.MethodGet, path, nil, result)
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		var server struct{ IsLoggedIn bool }
+		err := probe(&lidarr, "/ping", nil)
+		if err == nil {
+			err = probe(&slskd, "/api/v0/server", &server)
+		}
+		if err == nil && server.IsLoggedIn {
+			return nil
+		}
+		if err == nil {
+			err = errors.New("slskd is not logged in to Soulseek")
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("timed out waiting for music services: %w", err)
+		case <-ticker.C:
+		}
+	}
+}
+
 func provisionLidarr() error {
+	lidarrURL := os.Getenv("LIDARR_URL")
+	fields := map[string]string{"baseUrl": os.Getenv("SLSKD_URL"), "apiKey": os.Getenv("SLSKD_API_KEY")}
+	if err := waitForMusic(lidarrURL, fields["baseUrl"], fields["apiKey"]); err != nil {
+		return err
+	}
 	raw, err := os.ReadFile(os.Getenv("LIDARR_CONFIG"))
 	if err != nil {
 		return err
@@ -20,7 +62,7 @@ func provisionLidarr() error {
 	if err := xml.Unmarshal(raw, &config); err != nil || config.APIKey == "" {
 		return errors.New("missing Lidarr API key")
 	}
-	l := api{os.Getenv("LIDARR_URL") + "/api/v1", http.Header{}}
+	l := api{lidarrURL + "/api/v1", http.Header{}}
 	l.header.Set("X-Api-Key", config.APIKey)
 	if err := l.configureLibrary(); err != nil {
 		return err
@@ -30,7 +72,6 @@ func provisionLidarr() error {
 	}); err != nil {
 		return err
 	}
-	fields := map[string]string{"baseUrl": os.Getenv("SLSKD_URL"), "apiKey": os.Getenv("SLSKD_API_KEY")}
 	if err := l.register("/downloadclient", "SlskdClient", "Soulseek", fields); err != nil {
 		return err
 	}

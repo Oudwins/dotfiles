@@ -95,6 +95,8 @@ in
     description = "Configure Lidarr quality, tagging and music providers";
     wantedBy = [ "multi-user.target" ];
     after = [
+      # A slow Soulseek login shouldn't hold up boot.
+      "multi-user.target"
       "lidarr.service"
       "slskd.service"
     ];

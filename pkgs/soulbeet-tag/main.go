@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -58,13 +59,17 @@ func (a *api) call(path string, input, output any) error {
 }
 
 func (a *api) request(method, path string, input, output any) error {
+	return a.requestContext(context.Background(), method, path, input, output)
+}
+
+func (a *api) requestContext(ctx context.Context, method, path string, input, output any) error {
 	var body bytes.Buffer
 	if input != nil {
 		if err := json.NewEncoder(&body).Encode(input); err != nil {
 			return err
 		}
 	}
-	req, err := http.NewRequest(method, a.base+path, &body)
+	req, err := http.NewRequestWithContext(ctx, method, a.base+path, &body)
 	if err != nil {
 		return err
 	}
