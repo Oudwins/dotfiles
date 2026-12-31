@@ -8,6 +8,7 @@
 }:
 let
   public = [
+    "Oudwins/dotfiles"
     "Oudwins/dotyear"
     "Oudwins/govalidbench"
     "Oudwins/spending-management"
