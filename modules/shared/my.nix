@@ -96,6 +96,11 @@ in
       type = types.listOf types.str;
       default = [ ];
     };
+    navidrome.usersFile = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      description = "JSON file mapping Navidrome usernames to their initial passwords.";
+    };
     # Where servers push their logs and metrics
     # (logs-agent.nix and metrics-agent.nix in modules/nixos/services/metrics): tubby.
     telemetry.url = str "https://${config.my.services.telemetry.subdomain}.t.${config.my.domain}";
@@ -141,6 +146,7 @@ in
       media = subdomains {
         prowlarr = "prowlarr";
         lidarr = "lidarr";
+        soulbeet = "soulbeet";
         radarr = "radarr";
         sonarr = "sonarr";
         bazarr = "bazarr";

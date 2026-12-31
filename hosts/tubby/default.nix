@@ -87,6 +87,9 @@ in
 
   sops.defaultSopsFile = configLib.secretFile "sops/hosts/tubby.yaml";
 
+  sops.secrets."navidrome/users".restartUnits = [ "navidrome-soulbeet.service" ];
+  my.navidrome.usersFile = config.sops.secrets."navidrome/users".path;
+
   # Database passwords and app keys for the containers, as env files.
   sops.secrets."memos/env_file" = { };
   sops.secrets."solidtime/env_file" = { };
