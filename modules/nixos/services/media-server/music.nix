@@ -89,8 +89,11 @@ in
   services.nginx.virtualHosts.${slskdHost} = lib.mkIf sso {
     useACMEHost = "${config.my.server.location}.${config.my.domain}";
     forceSSL = true;
-    # SignalR sends the session token in the WebSocket query string.
-    extraConfig = "access_log off;";
+    # SignalR puts session tokens in URLs, including failed reconnects.
+    extraConfig = ''
+      access_log off;
+      error_log /dev/null;
+    '';
     locations."/" = {
       proxyPass = "http://127.0.0.1:${slskdPort}";
       proxyWebsockets = true;
