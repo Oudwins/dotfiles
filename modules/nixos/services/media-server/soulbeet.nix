@@ -15,6 +15,11 @@ let
   host = "${config.my.services.media.soulbeet.subdomain}.${config.my.server.location}.${config.my.domain}";
   sso = config.my.sso.enabledFor "soulbeet";
   port = "8791";
+  musicbrainz = {
+    addr = "127.0.0.1";
+    port = 8792;
+  };
+  musicbrainzHost = "${musicbrainz.addr}:${toString musicbrainz.port}";
   state = "/var/lib/soulbeet";
   adminPassword = "admin-password:${config.sops.secrets."soulbeet/admin_password".path}";
   queue = "/var/lib/soulbeet-queue";
@@ -38,6 +43,10 @@ let
     proxy_read_timeout 1h;
   '';
   overlay = (pkgs.formats.yaml { }).generate "soulbeet.yaml" {
+    musicbrainz = {
+      host = musicbrainzHost;
+      https = false;
+    };
     import = {
       remux_mp3_in_wav = false;
       duplicate_action = "skip";
@@ -86,6 +95,49 @@ in
   # Imports have the same absolute paths in both services, outside Library 1.
   systemd.services.navidrome.serviceConfig.BindReadOnlyPaths = [ "${imports}:/listeners" ];
 
+  # Soulbeet and each Beets process otherwise pace MusicBrainz independently.
+  services.nginx.commonHttpConfig = ''
+    limit_req_zone $server_name zone=musicbrainz_requests:1m rate=50r/m;
+  '';
+  services.nginx.proxyCachePath.musicbrainz = {
+    enable = true;
+    keysZoneName = "musicbrainz";
+    inactive = "1d";
+    maxSize = "256m";
+  };
+  services.nginx.virtualHosts."musicbrainz.localhost" = {
+    listen = [ musicbrainz ];
+    extraConfig = "access_log off;";
+    locations."/".return = "404";
+    locations."/ws/2/" = {
+      proxyPass = "https://$musicbrainz_host";
+      extraConfig = ''
+        limit_except GET { deny all; }
+        # A burst of five waits at most six seconds of Beets' ten-second timeout.
+        limit_req zone=musicbrainz_requests burst=5;
+
+        # Use Tailscale DNS at request time so an outage can't block nginx startup.
+        resolver 100.100.100.100 ipv6=off;
+        set $musicbrainz_host musicbrainz.org;
+        proxy_ssl_server_name on;
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 3;
+        proxy_ssl_trusted_certificate ${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt;
+        proxy_next_upstream off;
+
+        # Only public metadata, with separate cache entries for JSON and XML.
+        proxy_pass_request_headers off;
+        proxy_set_header User-Agent $http_user_agent;
+        proxy_set_header Accept $http_accept;
+        proxy_cache musicbrainz;
+        proxy_cache_key "$request_uri|$http_accept";
+        proxy_cache_lock on;
+        proxy_ignore_headers X-Accel-Expires Expires Cache-Control;
+        proxy_cache_valid 200 1d;
+      '';
+    };
+  };
+
   virtualisation.oci-containers.containers.soulbeet = {
     image = "docccccc/soulbeet:1.0.1-full";
     serviceName = "soulbeet";
@@ -104,6 +156,7 @@ in
       PORT = port;
       MCP = "on";
       REGISTRATION = "navidrome";
+      MUSICBRAINZ_HOST = musicbrainzHost;
       SLSKD_URL = "http://127.0.0.1:${slskd.environment.SLSKD_HTTP_PORT}";
       TRUST_PROXY_HEADERS = "false";
       NAVIDROME_URL = "http://127.0.0.1:${toString navidrome.settings.Port}";
@@ -142,6 +195,7 @@ in
   systemd.services.soulbeet = {
     requires = [ "navidrome-soulbeet.service" ];
     after = [
+      "nginx.service"
       "navidrome-soulbeet.service"
       "slskd.service"
     ];
