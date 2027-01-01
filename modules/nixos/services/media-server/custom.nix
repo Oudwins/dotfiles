@@ -633,6 +633,21 @@ in
       port = audiobookshelfPort;
     };
 
+    # The books. Restore: sudo backups restore audiobooks --target <new directory>
+    my.resticBackup.audiobooks = {
+      enable = true;
+      healthchecks.enable = true;
+      extraConfig = {
+        inherit (config.my.resticBackup.music.extraConfig) timerConfig pruneOpts;
+        paths = [
+          "${mediaDir}/library/Audiobooks"
+          "${mediaDir}/library/Books"
+        ]
+        # Audiobookshelf also reads the books Transmission downloads.
+        ++ lib.optional config.services.transmission.enable config.services.transmission.settings.download-dir;
+      };
+    };
+
     services.nginx.virtualHosts."${config.my.services.media.audiobookshelf.subdomain}.${config.my.server.location}.${config.my.domain}" =
       {
         #enableACME = true;
