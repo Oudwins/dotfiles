@@ -65,9 +65,6 @@ building/installing the system. Review and commit the generated file afterwards.
 For later updates, run `just deploy rizos`; do **not** rerun the installation
 command.
 
-**Don't deploy until the disk is decrypted, or it won't boot:** follow
-https://github.com/Oudwins/dotfiles/pull/136, then delete this note.
-
 ## Coding agents
 
 Rizos runs `roles/agents.nix` (LLM proxy, Executor, Agent Vault, agent CLIs)
