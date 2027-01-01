@@ -28,6 +28,8 @@ let
     };
     # Includes secret.key, which encrypts the stored Navidrome passwords.
     soulbeet.dataDir = "/var/lib/soulbeet";
+    # Listening progress, users and the covers and details of each book.
+    audiobookshelf.dataDir = "/var/lib/${config.services.audiobookshelf.dataDir}";
   };
 
   # Logs, the apps' own backups and covers they download again.
@@ -47,6 +49,11 @@ let
       # Jellyseerr
       "/config/cache"
       "/config/logs"
+      # Audiobookshelf
+      "/metadata/backups"
+      "/metadata/cache"
+      "/metadata/logs"
+      "/metadata/streams"
     ];
 in
 {
