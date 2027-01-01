@@ -13,6 +13,8 @@ let
   db = "${dataDir}/navidrome.db";
   backupDir = "${config.my.services.baseDataDir}/navidrome-restic-backups";
   dbBackup = "${backupDir}/navidrome.db";
+  # Fails on an empty database, which passes SQLite's integrity check.
+  checkSchema = "SELECT id FROM user LIMIT 0;";
 in
 {
   systemd.tmpfiles.rules = [ "d ${backupDir} 700 root root -" ];
@@ -26,40 +28,44 @@ in
       backupPrepareCommand = ''
         set -euo pipefail
         umask 077
-        ${lib.getExe pkgs.sqlite} -bail ${db} ".timeout 60000" ".backup '${dbBackup}'"
+        ${lib.getExe pkgs.sqlite} -readonly -bail ${db} ".timeout 60000" "${checkSchema}" ".backup '${dbBackup}'"
       '';
       paths = [
         dataDir
         backupDir
       ];
       exclude = [
-        "${dataDir}/cache"
-        "${db}*"
+        "${dataDir}/*"
+        "!${dataDir}/artwork"
       ];
     };
 
     restoreApplication = pkgs.writeShellApplication {
       name = "restore-navidrome";
       runtimeInputs = with pkgs; [
+        coreutils
+        findutils
         rsync
         sqlite
         systemd
       ];
       text = ''
-        umask 077
-        new="$1${dbBackup}"
-        old=${db}.before-restore
-        test "$(sqlite3 "$new" 'PRAGMA integrity_check;')" = ok
+        staged="$1${dbBackup}"
+        test "$(sqlite3 -readonly -bail "$staged" '${checkSchema} PRAGMA integrity_check;')" = ok
+        new=${dataDir}/restored.db
+        install -m 600 -o ${user} -g ${group} "$staged" "$new"
 
         # Soulbeet requires Navidrome, so stopping Navidrome stops it too.
         trap 'systemctl start navidrome.service soulbeet.service' EXIT
         systemctl stop navidrome.service
-        sqlite3 -bail ${db} ".backup '$old'"
-        echo "Previous database saved in $old"
-        sqlite3 -bail ${db} ".restore '$new'"
         # --chown: the uid can differ on a rebuilt host
-        rsync -a --delete --exclude /cache --exclude '/navidrome.db*' \
-          --chown=${user}:${group} "$1${dataDir}/" ${dataDir}/
+        rsync -a --delete --chown=${user}:${group} --include='/artwork/***' --exclude='*' \
+          "$1${dataDir}/" ${dataDir}/
+        # Move the files, since the live database may be corrupt or missing.
+        old=$(mktemp -d ${dataDir}/before-restore.XXXXXXXX)
+        find ${dataDir} -maxdepth 1 -name 'navidrome.db*' -exec mv -t "$old" {} +
+        echo "Previous database saved in $old"
+        mv "$new" ${db}
       '';
     };
   };
