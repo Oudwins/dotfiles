@@ -155,6 +155,12 @@ let
           description = "Optional login method offered alongside the managed bearer connection.";
         };
 
+        oauthScopes = mkOption {
+          type = types.listOf types.str;
+          default = [ ];
+          description = "Scopes Executor requests when authorizing the MCP connection.";
+        };
+
         oauthClients = mkOption {
           type = types.attrsOf oauthClientType;
           default = { };
@@ -375,10 +381,13 @@ let
       ]
     else
       [
-        {
-          slug = server.authentication;
-          kind = server.authentication;
-        }
+        (
+          {
+            slug = server.authentication;
+            kind = server.authentication;
+          }
+          // lib.optionalAttrs (server.oauthScopes != [ ]) { scopes = server.oauthScopes; }
+        )
       ];
 
   fileIntegration =
@@ -987,8 +996,9 @@ in
             message = "services.executor.mcpServers.${slug}.alternativeAuthentication requires authentication = \"bearer\"";
           }
           {
-            assertion = server.oauthClients == { } || server.authentication == "oauth2";
-            message = "services.executor.mcpServers.${slug}.oauthClients requires authentication = \"oauth2\"";
+            assertion =
+              (server.oauthClients == { } && server.oauthScopes == [ ]) || server.authentication == "oauth2";
+            message = "services.executor.mcpServers.${slug}: oauthClients and oauthScopes require authentication = \"oauth2\"";
           }
         ]
         ++ lib.flatten (

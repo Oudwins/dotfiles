@@ -89,6 +89,7 @@
   sops.secrets."elevenlabs/api_key".owner = "executor";
   sops.secrets."caldav/personal/username".owner = "executor";
   sops.secrets."caldav/personal/password".owner = "executor";
+  home-manager.users.executor.imports = [ ../../modules/home/common/executor/soulbeet.nix ];
   home-manager.users.executor.services.executor.openapiSpecs.elevenlabs = {
     name = "ElevenLabs API";
     spec = "https://api.elevenlabs.io/openapi.json";

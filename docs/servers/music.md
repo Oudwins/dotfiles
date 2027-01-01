@@ -98,6 +98,22 @@ and exact copies of long playlists are outside this workflow.
 
 ## Review tags in the UI or with an agent
 
+After switching the NixOS workstation and deploying Vela, run each command
+from the workstation. Open the link it prints and approve access with the
+intended listener account before running the next command.
+
+```sh
+soulbeet-connect
+ssh root@vela 'runuser -u executor -- /var/lib/executor/.nix-profile/bin/soulbeet-connect'
+```
+
+Use these commands for reconnects too. They register separate OAuth clients
+for the workstation and Hermes so the same listener can use both. Executor's
+default Connect flow uses a shared client that only accepts local callbacks.
+Revoke either grant in Soulbeet under **Settings → Account → Connected apps**.
+If Soulbeet reports an unknown app, remove its saved OAuth client from
+the affected Executor gateway and rerun that gateway's command.
+
 - Open **Activity → Imports**. **Needs a source** asks which file to use.
   Under **Needs a match**, select **Choose match** to compare editions,
   paste a MusicBrainz ID or edit tags. Check **Failed** for lookup errors.
