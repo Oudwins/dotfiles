@@ -58,7 +58,11 @@ in
     enable = true;
     healthchecks.enable = true;
     extraConfig = {
-      paths = [ music ];
+      paths = [
+        music
+        # Playlists imported through Soulbeet, kept outside the library.
+        "${config.my.services.baseDataDir}/media/music-imports"
+      ];
       # Large and rarely changes.
       timerConfig = {
         OnCalendar = "weekly";

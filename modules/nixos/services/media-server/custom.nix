@@ -305,7 +305,6 @@ in
     # DB is sqlite3 db
     # /var/lib/jellyseerr/config
     # runs on port 5055
-    # TODO -> backups!
     #########################################################
 
     services.jellyseerr = {
@@ -342,7 +341,6 @@ in
     # /var/lib/bazarr
     # runs on port 6767
     # Has some backup folder. Not sure what it does
-    # TODO -> backups!
     #########################################################
 
     services.bazarr = {
@@ -376,7 +374,6 @@ in
     # DB is sqlite3 db
     # /var/lib/sonarr/.config/NzbDrone
     # runs on port 8989
-    # TODO -> backups!
     #########################################################
 
     services.sonarr = {
@@ -411,7 +408,6 @@ in
     # DB is sqlite3 db
     # /var/lib/radarr/.config/Radarr
     # runs on port 7878
-    # TODO -> backups!
     #########################################################
 
     services.radarr = {
@@ -445,7 +441,6 @@ in
     # DB is sqlite3 db
     # /var/lib/lidarr/.config/Lidarr
     # runs on port 7878
-    # TODO -> backups!
     #########################################################
     services.lidarr = {
       enable = true;
@@ -477,7 +472,6 @@ in
     # DB is sqlite3 db
     # /var/lib/prowlarr
     # runs on port 9696
-    # TODO -> backups!
     # Indexes:
     # 1337x
     # YTS, Torrentdownoad, knaben, torlock
