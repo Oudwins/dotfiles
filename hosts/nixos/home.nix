@@ -41,9 +41,14 @@
       };
       # Vela's RustFS user reads the same key.
       sops.secrets."clips/rustfs-secret-key".sopsFile = configLib.secretFile "sops/shared/clips.yaml";
-      systemd.user.services.clips.Unit = {
-        After = [ "sops-nix.service" ];
-        Wants = [ "sops-nix.service" ];
+      systemd.user.services.clips = {
+        Unit = {
+          After = [ "sops-nix.service" ];
+          Wants = [ "sops-nix.service" ];
+        };
+        # The database lock survives an unclean stop, and its PID can be reused
+        # after a reboot, which makes Clips refuse to open its own database.
+        Service.ExecStartPre = "${pkgs.coreutils}/bin/rm -f ${config.xdg.dataHome}/clips/data/pglite.agent-native-pglite.lock";
       };
       # Connect it once with OAuth in Executor.
       services.executor.mcpServers.clips = {
