@@ -53,6 +53,24 @@ in
     "d ${downloads}/incomplete 2770 torrenter ${group} -"
   ];
 
+  # Restore: sudo backups restore music --target <new directory>
+  my.resticBackup.music = {
+    enable = true;
+    healthchecks.enable = true;
+    extraConfig = {
+      paths = [ music ];
+      # Large and rarely changes.
+      timerConfig = {
+        OnCalendar = "weekly";
+        Persistent = true;
+      };
+      pruneOpts = [
+        "--keep-weekly 4"
+        "--keep-monthly 3"
+      ];
+    };
+  };
+
   # Share Transmission's VPN namespace. Keep direct access on loopback.
   virtualisation.oci-containers.containers = {
     gluetun.ports = [ "127.0.0.1:${slskdPort}:${slskdPort}" ];
