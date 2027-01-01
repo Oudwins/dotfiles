@@ -13,8 +13,10 @@ let
   db = "${dataDir}/navidrome.db";
   backupDir = "${config.my.services.baseDataDir}/navidrome-restic-backups";
   dbBackup = "${backupDir}/navidrome.db";
-  # Fails on an empty database, which passes SQLite's integrity check.
-  checkSchema = "SELECT id FROM user LIMIT 0;";
+  # Reading a table too, since an empty database passes the integrity check.
+  check =
+    file:
+    ''test "$(${lib.getExe pkgs.sqlite} -readonly -bail "${file}" 'SELECT id FROM user LIMIT 0; PRAGMA integrity_check;')" = ok'';
 in
 {
   systemd.tmpfiles.rules = [ "d ${backupDir} 700 root root -" ];
@@ -28,7 +30,8 @@ in
       backupPrepareCommand = ''
         set -euo pipefail
         umask 077
-        ${lib.getExe pkgs.sqlite} -readonly -bail ${db} ".timeout 60000" "${checkSchema}" ".backup '${dbBackup}'"
+        ${lib.getExe pkgs.sqlite} -readonly -bail ${db} ".timeout 60000" ".backup '${dbBackup}'"
+        ${check dbBackup}
       '';
       paths = [
         dataDir
@@ -46,14 +49,12 @@ in
         coreutils
         findutils
         rsync
-        sqlite
         systemd
       ];
       text = ''
-        staged="$1${dbBackup}"
-        test "$(sqlite3 -readonly -bail "$staged" '${checkSchema} PRAGMA integrity_check;')" = ok
-        new=${dataDir}/restored.db
-        install -m 600 -o ${user} -g ${group} "$staged" "$new"
+        ${check "$1${dbBackup}"}
+        old=$(mktemp -d ${dataDir}/before-restore.XXXXXXXX)
+        install -m 600 -o ${user} -g ${group} "$1${dbBackup}" "$old/restored.db"
 
         # Soulbeet requires Navidrome, so stopping Navidrome stops it too.
         trap 'systemctl start navidrome.service soulbeet.service' EXIT
@@ -62,10 +63,9 @@ in
         rsync -a --delete --chown=${user}:${group} --include='/artwork/***' --exclude='*' \
           "$1${dataDir}/" ${dataDir}/
         # Move the files, since the live database may be corrupt or missing.
-        old=$(mktemp -d ${dataDir}/before-restore.XXXXXXXX)
         find ${dataDir} -maxdepth 1 -name 'navidrome.db*' -exec mv -t "$old" {} +
         echo "Previous database saved in $old"
-        mv "$new" ${db}
+        mv "$old/restored.db" ${db}
       '';
     };
   };
