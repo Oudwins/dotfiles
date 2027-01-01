@@ -26,6 +26,7 @@ help:
       just setup-repos         clone this Mac's missing project repositories
       just deploy <host>       deploy a server over SSH (address, user and port from my.deploy)
       just build <host>        build a host without activating it
+      just add-music <path>... upload music files to tubby (docs/servers/music.md)
       just check               evaluate every host and package (what CI runs)
       just check-build         build every host and package
       just lint                check the architecture rules, formatting, dead code and
@@ -110,6 +111,13 @@ deploy host *args:
     [[ $(jq -r .user <<<"$deploy") != root ]] && flags+=(--sudo)
     export NIX_SSHOPTS="${NIX_SSHOPTS:-} -p $(jq -r .port <<<"$deploy")"
     nixos-rebuild switch --flake "{{repo}}#{{host}}" {{override}} "${flags[@]}" "${@:2}"
+
+# Navidrome indexes files as they land, so partial uploads stay in a hidden folder.
+# Upload albums or tracks to your music folder on tubby (see docs/servers/music.md)
+[no-cd]
+add-music +paths:
+    rsync -rt --chmod=D2770,F660 --ignore-existing --info=skip1 \
+      --progress --partial-dir=.rsync-partial -- "$@" tubby:/var/lib/media/music-imports/tmx/
 
 # Install NixOS on a new machine: kind is vm, vps or encrypted (see scripts/bootstrap-*.sh)
 bootstrap kind host destination *args:

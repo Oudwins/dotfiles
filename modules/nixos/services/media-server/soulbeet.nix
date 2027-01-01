@@ -86,6 +86,8 @@ in
     "d ${imports} 2750 ${user} ${group} -"
     # Provisioning creates folders as Navidrome. Soulbeet writes as Lidarr.
     "a+ ${imports} - - - - u:${navidrome.user}:rwx,d:u:${user}:rwx,d:u:${navidrome.user}:r-x"
+    # Lets `just add-music` reach this user's own listener folder.
+    "a+ ${imports} - - - - u:${config.my.username}:--x"
     # Docker uses a numeric UID. The host's media group has a dynamic GID.
     "a+ ${music} - - - - u:${user}:rwx"
     "a+ ${completed} - - - - u:${user}:rwx,d:u:${user}:rwx"
@@ -189,6 +191,9 @@ in
       Group = navidrome.group;
       LoadCredential = [ adminPassword ] ++ lib.optional (usersFile != null) "users:${usersFile}";
       ExecStart = "${pkgs.soulbeet-tag}/bin/soulbeet-tag navidrome";
+      # `just add-music` uploads here over SSH. tmpfiles refuses to follow the
+      # change of owner below the imports folder. Hosts without this listener fail harmlessly.
+      ExecStartPost = "-${pkgs.acl}/bin/setfacl -m u:${config.my.username}:rwx,d:u:${config.my.username}:rwx ${imports}/${config.my.username}";
     };
   };
 
