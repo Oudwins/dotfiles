@@ -76,7 +76,7 @@ in
         paths = [ backupDir ];
         # While nobody is using the apps.
         timerConfig = {
-          OnCalendar = "04:00";
+          OnCalendar = "Mon 04:00";
           Persistent = true;
         };
       };
