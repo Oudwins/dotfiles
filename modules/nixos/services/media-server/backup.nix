@@ -91,14 +91,18 @@ in
         text = ''
           staged="$1${backupDir}"
           test -d "$staged"
+          # Built next to the live data and swapped in once it's complete.
+          new=$(mktemp -d ${dataDir}.XXXXXXXX)
           old=$(mktemp -d ${backupRoot}/${name}-before-restore.XXXXXXXX)
 
-          trap 'systemctl start ${unit}.service' EXIT
+          trap 'rm -rf "$new"; systemctl start ${unit}.service' EXIT
           systemctl stop ${unit}.service
-          rsync ${rsyncFlags} ${dataDir}/ "$old/"
-          echo "The previous data is kept in $old"
+          rsync -a ${dataDir}/ "$new/"
           # --chown: the uid can differ on a rebuilt host
-          rsync ${rsyncFlags} --chown="$(stat -c %u:%g ${dataDir})" "$staged/" ${dataDir}/
+          rsync ${rsyncFlags} --chown="$(stat -c %u:%g ${dataDir})" "$staged/" "$new/"
+          mv -T ${dataDir} "$old"
+          mv -T "$new" ${dataDir}
+          echo "The previous data is kept in $old"
         '';
       };
     }
