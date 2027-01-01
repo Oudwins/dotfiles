@@ -8,6 +8,8 @@
 let
   user = "nextcloud";
   group = "nextcloud";
+  # My RPG books, served by nextcloud as external storage.
+  rpgs = "/srv/rpgs";
 in
 {
   imports = [
@@ -21,15 +23,28 @@ in
     owner = "nextcloud";
   };
 
-  # These are served by nextcloud. Folder with my RPG books. These should be backed up separately! NOT CURRENTLY BACKED UP!
-  systemd.tmpfiles.rules =
-    let
-      dataDir = "/srv/rpgs";
-    in
-    [
-      #Type Path                      Mode UID     GID      Age Argument
-      "d    ${dataDir}                0755 ${user} ${group} -   -"
-    ];
+  systemd.tmpfiles.rules = [
+    #Type Path                      Mode UID     GID      Age Argument
+    "d    ${rpgs}                0755 ${user} ${group} -   -"
+  ];
+
+  # Restore: sudo backups restore rpgs --target <new directory>
+  my.resticBackup.rpgs = {
+    enable = true;
+    healthchecks.enable = true;
+    extraConfig = {
+      paths = [ rpgs ];
+      # Large and rarely changes.
+      timerConfig = {
+        OnCalendar = "weekly";
+        Persistent = true;
+      };
+      pruneOpts = [
+        "--keep-weekly 4"
+        "--keep-monthly 3"
+      ];
+    };
+  };
 
   services.nginx.virtualHosts."${config.my.services.nextcloud.subdomain}.${config.my.server.location}.${config.my.domain}" =
     {

@@ -5,7 +5,6 @@
 - Increase max body size for nginx for wordpress sites. Right now its something like 10mb I think
 - backups for arr stack
 - navidrome setup
-- navidrome backups
 - immich backups
 - I can probably my public services server on one of my paellas and just set it up in a DMZ
   - Docu sign
