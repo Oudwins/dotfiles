@@ -56,6 +56,7 @@
     (configLib.relativeToRoot "modules/nixos/services/frigate")
     ./cameras.nix
     ./clips.nix
+    ./socialmemory.nix
     ./backups.nix
     inputs.hermes-agent.nixosModules.default
   ];

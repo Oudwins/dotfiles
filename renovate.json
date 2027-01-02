@@ -40,6 +40,17 @@
         "git@github.com:Oudwins/nix-secrets.git"
       ],
       "enabled": false
+    },
+    {
+      "description": "socialmemory is private and bumped by hand (`just update socialmemory`)",
+      "matchManagers": [
+        "nix"
+      ],
+      "matchPackageNames": [
+        "https://github.com/Oudwins/socialmemory.git",
+        "git@github.com:Oudwins/socialmemory.git"
+      ],
+      "enabled": false
     }
   ],
   "customManagers": [

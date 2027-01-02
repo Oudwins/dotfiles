@@ -225,8 +225,8 @@ Every `my.resticBackup` job backs up to each RustFS server in the machine's
 `my.restic.rustfsTargets` (default `[ "vela" ]`), into
 `restic-<hostname>/<job>` at `backups.<target>.<domain>`, reached over the
 tailnet. A job with `critical = true` also backs up to Backblaze B2, at
-`bucket/<hostname>.<job>`. B2 has about 10 GB, so only Vaultwarden and Memos
-set it, in their service modules. A machine with no RustFS target sends every
+`bucket/<hostname>.<job>`. B2 has about 10 GB, so only Vaultwarden, Memos
+and socialmemory set it, in their service modules. A machine with no RustFS target sends every
 job to B2: iss can't reach vela, so it sets `rustfsTargets = [ ]`.
 
 ```nix

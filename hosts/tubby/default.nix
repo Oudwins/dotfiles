@@ -67,6 +67,7 @@ in
     (configLib.relativeToRoot "modules/nixos/services/mealie")
     (configLib.relativeToRoot "modules/nixos/services/memos")
     (configLib.relativeToRoot "modules/nixos/services/immich")
+    (configLib.relativeToRoot "modules/nixos/services/socialmemory")
     (configLib.relativeToRoot "modules/nixos/services/memos")
 
   ];
