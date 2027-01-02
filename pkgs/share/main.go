@@ -11,7 +11,8 @@
 //
 // A share's URL is https://<tunnel host>/<token>/<entry>, the token random
 // per share. The origin behind the tunnel listens on loopback and serves a
-// share's files read-only under its token; anything else is a 404.
+// share's files read-only under its token; anything else is a bare 404, as if
+// nothing were served there.
 //
 // The tunnel runs only while there are shares: the first one starts it, with
 // a new random hostname, and removing the last stops it. Shares live in memory
@@ -424,20 +425,22 @@ func (s *service) startTunnel() *tunnel {
 // serveOrigin serves each share's files, read-only, under its token.
 func (s *service) serveOrigin() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, file, slash := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+		s.mu.Lock()
+		sh := s.byToken[token]
+		s.mu.Unlock()
+		// Without a share's token there's nothing to see: a bare 404, with no
+		// body or header of ours to tell scrapers what runs here.
+		if sh == nil || !time.Now().Before(sh.Expires) {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		// Revoking must work at once, so nothing caches; links out mustn't
 		// carry the token in a Referer.
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		token, file, slash := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
-		s.mu.Lock()
-		sh := s.byToken[token]
-		s.mu.Unlock()
-		if sh == nil || !time.Now().Before(sh.Expires) {
-			http.NotFound(w, r)
-			return
-		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.Error(w, "read-only", http.StatusMethodNotAllowed)
 			return
