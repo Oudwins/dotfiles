@@ -126,6 +126,7 @@ let
   musicStreamingUser = "streamermusic";
   bookStreamingUser = "streamerbooks";
 
+  gluetunProxyPort = 8889;
   transmissionPort = 9091;
   transmissionPeerPort = 14454;
   transmissionConfigDir = "${mediaDir}/transmission-config";
@@ -414,6 +415,14 @@ in
       enable = true;
       group = mediaGroup;
       # openFirewall = true;
+    };
+
+    # LaLiga's court order has Spanish ISPs block Radarr's API (on Cloudflare)
+    # during matches, so its HTTPS requests go through the VPN. Local services
+    # use plain HTTP, which this leaves direct.
+    systemd.services.radarr.environment = {
+      HTTPS_PROXY = "http://127.0.0.1:${toString gluetunProxyPort}";
+      NO_PROXY = "localhost,127.0.0.1,.${config.my.domain}";
     };
 
     services.nginx.virtualHosts."${config.my.services.media.radarr.subdomain}.${config.my.server.location}.${config.my.domain}" =
@@ -726,8 +735,10 @@ in
           ports = [
             "${toString transmissionPort}:${toString transmissionPort}" # Web UI
             "${toString transmissionPeerPort}:${toString transmissionPeerPort}"
+            "127.0.0.1:${toString gluetunProxyPort}:8888" # HTTP proxy through the VPN
           ];
           devices = [ "/dev/net/tun:/dev/net/tun" ];
+          environment.HTTPPROXY = "on"; # listens on 8888 in the container
           capabilities = {
             NET_ADMIN = true;
           };
