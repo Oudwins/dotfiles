@@ -568,6 +568,22 @@
     },
     "nixpkgs_6": {
       "locked": {
+        "lastModified": 1798699736,
+        "narHash": "sha256-xQAWkXG5n1Reh5VymMyQsbUHhemRqeKTVYo7jw7jr1o=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "2996381a2e5e795cb45c4fa0d24255d4684a71f1",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixpkgs-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "nixpkgs_7": {
+      "locked": {
         "lastModified": 1711333969,
         "narHash": "sha256-5PiWGn10DQjMZee5NXzeA6ccsv60iLu+Xtw+mfvkUAs=",
         "owner": "NixOS",
@@ -656,6 +672,7 @@
         "nixpkgs-unstable": "nixpkgs-unstable",
         "secrets": "secrets",
         "simple-nixos-mailserver": "simple-nixos-mailserver",
+        "socialmemory": "socialmemory",
         "sops-nix": "sops-nix",
         "tmux-sessionx": "tmux-sessionx"
       }
@@ -703,6 +720,27 @@
         "type": "gitlab"
       }
     },
+    "socialmemory": {
+      "inputs": {
+        "nixos": [
+          "nixpkgs"
+        ],
+        "nixpkgs": "nixpkgs_6"
+      },
+      "locked": {
+        "lastModified": 1798907536,
+        "narHash": "sha256-Xe7lvyHC0AzPGt13227Mnwag1N6yeKzs3aBYDVBNJwc=",
+        "ref": "refs/heads/t3/nixos-module",
+        "rev": "5c5c54a2e17e61428e6b28467bfb0faa9c4b1135",
+        "revCount": 103,
+        "type": "git",
+        "url": "ssh://git@github.com/Oudwins/socialmemory.git"
+      },
+      "original": {
+        "type": "git",
+        "url": "ssh://git@github.com/Oudwins/socialmemory.git"
+      }
+    },
     "sops-nix": {
       "inputs": {
         "nixpkgs": [
@@ -726,7 +764,7 @@
     "tmux-sessionx": {
       "inputs": {
         "flake-parts": "flake-parts_2",
-        "nixpkgs": "nixpkgs_6"
+        "nixpkgs": "nixpkgs_7"
       },
       "locked": {
         "lastModified": 1792593644,
