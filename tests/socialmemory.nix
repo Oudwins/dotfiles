@@ -208,7 +208,7 @@ pkgs.linkFarm "socialmemory-tests" (
                 listening = machine.succeed(f"ss -tlnH 'sport = :{port}'").split("\n")[:-1]
                 assert [line.split()[3] for line in listening] == [f"127.0.0.1:{port}"], listening
 
-        with subtest("phones can upload recordings to vela"):
+        with subtest("phones get an upload URL for recordings on vela"):
             recording = {"id": "00000000-0000-4000-8000-000000000009"}
             post(
                 "trpc/recording.create",
