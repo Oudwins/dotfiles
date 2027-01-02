@@ -56,6 +56,12 @@
     clips.url = "github:Oudwins/clips";
     # Keeps its own nixpkgs: its pnpm dependency hash is tied to that pnpm.
     graphvim.url = "github:Oudwins/graphvim";
+    # Private. Keeps its own nixpkgs: its pnpm dependency hash is tied to that pnpm.
+    socialmemory = {
+      url = "git+ssh://git@github.com/Oudwins/socialmemory.git";
+      # Only its VM test uses this one.
+      inputs.nixos.follows = "nixpkgs";
+    };
 
     # Darwin-specific inputs
     darwin = {

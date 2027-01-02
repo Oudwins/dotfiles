@@ -11,8 +11,11 @@
   are masked in public CI logs unless wrapped in `public`.
 - `.sops.yaml`: recipients for each file.
 
-CI (`.github/workflows/check.yml`) needs the read-only deploy key secret
-`NIX_SECRETS_DEPLOY_KEY`; it masks every soft secret before printing anything.
+CI (`.github/workflows/check.yml`) needs two read-only deploy key secrets:
+`NIX_SECRETS_DEPLOY_KEY`, and `SOCIALMEMORY_DEPLOY_KEY` for the private
+`socialmemory` input. The second key's comment must be
+`git@github.com:Oudwins/socialmemory.git`, which is how ssh-agent knows the repo
+to use it for. CI masks every soft secret before printing anything.
 
 ## Local vs pinned secrets
 

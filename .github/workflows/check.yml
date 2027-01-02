@@ -45,8 +45,8 @@ defaults:
   run:
     shell: bash
 
-# Every job evaluates the private nix-secrets input, so each one:
-#   1. loads the read-only deploy key (NIX_SECRETS_DEPLOY_KEY), and
+# Every job evaluates the private nix-secrets and socialmemory inputs, so each one:
+#   1. loads the read-only deploy keys (docs/secrets.md), and
 #   2. masks every soft-secret value BEFORE anything else is printed.
 # Pull requests from forks never receive secrets, so they are skipped.
 
@@ -68,7 +68,9 @@ jobs:
       - uses: cachix/install-nix-action@v31
       - uses: webfactory/ssh-agent@v0.9.1
         with:
-          ssh-private-key: ${{ secrets.NIX_SECRETS_DEPLOY_KEY }}
+          ssh-private-key: |
+            ${{ secrets.NIX_SECRETS_DEPLOY_KEY }}
+            ${{ secrets.SOCIALMEMORY_DEPLOY_KEY }}
       - name: Mask soft secrets
         run: |
           mask=$(nix eval --json .#ci.mask 2>/dev/null)
@@ -136,7 +138,9 @@ jobs:
       - uses: cachix/install-nix-action@v31
       - uses: webfactory/ssh-agent@v0.9.1
         with:
-          ssh-private-key: ${{ secrets.NIX_SECRETS_DEPLOY_KEY }}
+          ssh-private-key: |
+            ${{ secrets.NIX_SECRETS_DEPLOY_KEY }}
+            ${{ secrets.SOCIALMEMORY_DEPLOY_KEY }}
       - name: Mask soft secrets
         run: |
           mask=$(nix eval --json .#ci.mask 2>/dev/null)
@@ -188,7 +192,9 @@ jobs:
       - uses: cachix/install-nix-action@v31
       - uses: webfactory/ssh-agent@v0.9.1
         with:
-          ssh-private-key: ${{ secrets.NIX_SECRETS_DEPLOY_KEY }}
+          ssh-private-key: |
+            ${{ secrets.NIX_SECRETS_DEPLOY_KEY }}
+            ${{ secrets.SOCIALMEMORY_DEPLOY_KEY }}
       - name: Mask soft secrets
         run: |
           mask=$(nix eval --json .#ci.mask 2>/dev/null)

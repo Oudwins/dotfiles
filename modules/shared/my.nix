@@ -187,6 +187,8 @@ in
       manager = "manager";
       couchdb = "couchdb";
       whatsapp = "whatsapp";
+      socialmemory = "memory";
+      socialmemorySync = "memory-sync";
     };
 
     # How `just deploy <host>` reaches this machine. null = not deployable remotely.
