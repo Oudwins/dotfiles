@@ -206,12 +206,14 @@ let
         expect(page.locator("[data-thread]")).to_have_count(1)
         expect(page.locator("#panel")).to_contain_text("ada@example.com")
 
-        # A click is an element pin; links don't navigate while commenting.
-        comment_button.click()
+        # Comment mode is still on. A click is an element pin; links don't
+        # navigate while commenting, and Shift+Enter posts.
         frame.locator("#link").click()
         composer.locator("textarea").fill("Point this somewhere else")
-        composer.get_by_role("button", name="Comment").click()
+        composer.locator("textarea").press("Shift+Enter")
         expect(page.locator("[data-thread]")).to_have_count(2)
+        page.get_by_role("button", name="Commenting…").click()
+        expect(comment_button).to_be_visible()
         expect(page.locator("#panel")).not_to_contain_text("not on this version")
         assert page.url == f"http://${host}/{site}/", page.url
         page.screenshot(path=shots / "1-comments.png")
@@ -400,6 +402,7 @@ pkgs.testers.runNixOSTest {
   nodes.machine = {
     imports = [
       ../modules/shared/my.nix
+      ../modules/shared/dashboard
       ../modules/nixos/services/artifacts/sharing.nix
       flake.inputs.sops-nix.nixosModules.sops
     ];

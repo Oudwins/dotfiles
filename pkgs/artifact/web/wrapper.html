@@ -192,9 +192,9 @@ const CONFIG = {{.Config}};
     } else if (!state.ready) {
       return;
     } else if (message.type === "anchor" && state.commenting && !state.readOnly) {
-      state.draft = { anchor: message.anchor, text: "", agent: false };
+      // Clicking elsewhere mid-comment moves it there, with what was typed.
+      state.draft = { text: "", agent: false, ...state.draft, anchor: message.anchor };
       state.panel = true;
-      setCommenting(false);
     } else if (message.type === "open") {
       state.focused = message.id;
       state.panel = true;
@@ -250,6 +250,21 @@ const CONFIG = {{.Config}};
     post({ type: "mode", on });
     render();
   }
+
+  // The page only hears Escape while it has focus.
+  window.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !state.commenting) return;
+    document.activeElement.blur();
+    setCommenting(false);
+  });
+
+  // Shift+Enter in a field posts it. render() leaves a focused field alone, so blur it first.
+  const onShiftEnter = (submit) => (event) => {
+    if (event.key !== "Enter" || !event.shiftKey) return;
+    event.preventDefault();
+    event.target.blur();
+    submit();
+  };
 
   function h(tag, props = {}, ...children) {
     const element = document.createElement(tag);
@@ -328,7 +343,18 @@ const CONFIG = {{.Config}};
 
   function composer() {
     const draft = state.draft;
-    const area = h("textarea", { placeholder: "Add a comment…", oninput: (e) => (draft.text = e.target.value) });
+    // Gone while it posts, so the next comment can start; back if that fails.
+    const submit = () => act(async () => {
+      state.draft = null;
+      render();
+      try {
+        await api("/threads", { version: state.version, anchor: draft.anchor, text: draft.text, to_agent: draft.agent });
+      } catch (error) {
+        state.draft ??= draft;
+        throw error;
+      }
+    });
+    const area = h("textarea", { placeholder: "Add a comment…", onkeydown: onShiftEnter(submit), oninput: (e) => (draft.text = e.target.value) });
     area.value = draft.text;
     queueMicrotask(() => area.focus());
     return h("div", { class: "card on" },
@@ -338,16 +364,14 @@ const CONFIG = {{.Config}};
       h("div", { class: "actions" },
         h("label", {}, h("input", { type: "checkbox", checked: draft.agent, onchange: (e) => (draft.agent = e.target.checked) }), "Send to agent"),
         h("button", { class: "btn", onclick: () => { state.draft = null; render(); } }, "Cancel"),
-        h("button", { class: "btn primary", onclick: () => act(async () => {
-          await api("/threads", { version: state.version, anchor: draft.anchor, text: draft.text, to_agent: draft.agent });
-          state.draft = null;
-        }) }, "Comment")),
+        h("button", { class: "btn primary", onclick: submit }, "Comment")),
       state.error && h("div", { class: "error" }, state.error));
   }
 
   function card(t) {
     const outdated = !t.resolved && state.ready && !state.placed.has(t.id);
-    const reply = h("textarea", { placeholder: "Reply…", oninput: (e) => (state.replies[t.id] = e.target.value) });
+    const submit = () => act(() => api(`/threads/${t.id}/comments`, { text: state.replies[t.id] || "", to_agent: !!state.agent[t.id] }).then(() => (state.replies[t.id] = "")));
+    const reply = h("textarea", { placeholder: "Reply…", onkeydown: onShiftEnter(submit), oninput: (e) => (state.replies[t.id] = e.target.value) });
     reply.value = state.replies[t.id] || "";
     return h("div", { class: "card" + (state.focused === t.id ? " on" : ""), "data-thread": t.id,
       onclick: (e) => { if (e.target.closest("textarea,button,label")) return; state.focused = t.id; post({ type: "focus", id: t.id }); render(); } },
@@ -366,7 +390,7 @@ const CONFIG = {{.Config}};
         h("div", { class: "actions" },
           h("label", {}, h("input", { type: "checkbox", checked: !!state.agent[t.id], onchange: (e) => (state.agent[t.id] = e.target.checked) }), "Send to agent"),
           h("button", { class: "btn", onclick: () => act(() => api(`/threads/${t.id}/resolve`, { text: state.replies[t.id] || "" }).then(() => (state.replies[t.id] = ""))) }, "Resolve"),
-          h("button", { class: "btn primary", onclick: () => act(() => api(`/threads/${t.id}/comments`, { text: state.replies[t.id] || "", to_agent: !!state.agent[t.id] }).then(() => (state.replies[t.id] = ""))) }, "Reply"))));
+          h("button", { class: "btn primary", onclick: submit }, "Reply"))));
   }
 
   function panel() {
