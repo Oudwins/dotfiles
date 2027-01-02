@@ -218,6 +218,21 @@ func TestServesEachShareItsOwnFiles(t *testing.T) {
 			t.Errorf("%s: %d %q", path, status, body)
 		}
 	}
+	// Without a token, the answer gives nothing away, whatever the method.
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		request, _ := http.NewRequest(method, f.origin.URL+"/"+strings.Repeat("0", 32)+"/", nil)
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(response.Body)
+		response.Body.Close()
+		response.Header.Del("Date")
+		response.Header.Del("Content-Length")
+		if response.StatusCode != http.StatusNotFound || len(body) != 0 || len(response.Header) != 0 {
+			t.Errorf("%s without a token: %d %q %v", method, response.StatusCode, body, response.Header)
+		}
+	}
 	if status, _, header := f.at(t, "/"+tokenA); status != http.StatusFound || header.Get("Location") != "/"+tokenA+"/" {
 		t.Errorf("token without a slash: %d %v", status, header)
 	}
