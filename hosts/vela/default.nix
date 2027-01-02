@@ -103,6 +103,16 @@
       identityField = "email";
     };
   };
+  # Connect it once with OAuth in Executor. Without oauthScopes, Executor requests
+  # every scope IBKR offers, including submitting orders. IBKR allows one AI
+  # connection per account, so connecting the account elsewhere disconnects this one.
+  home-manager.users.executor.services.executor.mcpServers.ibkr = {
+    name = "Interactive Brokers";
+    description = "Read-only Interactive Brokers market data and account information.";
+    endpoint = "https://api.ibkr.com/v1/api/mcp-public";
+    authentication = "oauth2";
+    oauthScopes = [ "mcp.read" ];
+  };
   # Hermes reaches Executor's /mcp with the same token.
   sops.templates."hermes-executor.env".content = "EXECUTOR_MCP_TOKEN=${
     config.sops.placeholder."executor/token"
