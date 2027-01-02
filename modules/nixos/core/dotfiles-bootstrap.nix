@@ -19,10 +19,12 @@ let
       coreutils
     ];
     # HTTPS: the repo is public and the host may have no GitHub SSH key.
+    # Reset rather than pull: apps such as T3 Code write their settings through the
+    # links, which would block every pull. Changes to this repo go through PRs.
     text = ''
       if [ ! -e ${directory} ]; then
         git clone https://github.com/Oudwins/dotfiles.git ${directory}
-      elif ! git -C ${directory} pull --ff-only; then
+      elif ! { git -C ${directory} fetch && git -C ${directory} reset --hard "@{upstream}"; }; then
         echo "Warning: could not update dotfiles, restowing the existing checkout" >&2
       fi
       # In a fresh home Stow would otherwise link whole directories such as
