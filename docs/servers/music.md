@@ -87,6 +87,32 @@ To rotate the linked login, change the password in Navidrome and update
 Sign in to Soulbeet with the new password. Changing SOPS alone never
 resets a live password.
 
+## Add your own files
+
+1. Upload an album folder or single tracks from the workstation. Leave off the
+   trailing slash, which would upload the folder's contents without the folder.
+   Put single tracks in a new folder first if you plan to fix their tags in
+   step 2, which works on one folder.
+
+   ```sh
+   just add-music ~/Downloads/"Some Album"
+   ```
+
+   The files land in the `tmx` listener's folder and everyone can play them
+   once Navidrome picks them up. Stop here if their tags are already good.
+   Rerun the command to resume an interrupted upload. Files reported as
+   `exists` were skipped, never overwritten. If one is a different track with
+   the same name, rename it and upload it again.
+2. To fix tags and file names, sign in to Soulbeet as `tmx` and open
+   **Settings → My Library → Import music**. Under **Import from another
+   folder**, enter the uploaded album, such as `/listeners/tmx/Some Album`,
+   and select **Rescan**. Choose **Tag & Organize** and start the import. It
+   moves the files into `Artist/Album`, so there is no upload to clean up.
+   The default folder covers every upload not imported yet, including ones
+   you left alone in step 1.
+3. Settle uncertain matches under **Activity → Imports**. For music that
+   MusicBrainz doesn't have, such as mixes, keep the current tags.
+
 ## Import a playlist
 
 Open **Library → Import Playlist**, paste a public Spotify playlist link,
