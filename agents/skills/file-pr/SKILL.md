@@ -38,6 +38,15 @@ command output, temporary test run before cleanup, scenario run, or
 before/after captures). When no permanent test cleared the repo's bar, write
 `Tests kept: none` and show the proof instead.
 
+If the diff changes the UI at all, run the service from this branch and record
+yourself using the changed UI. Use test data since the video is published with
+the PR. Check that the video shows the change, then upload it with
+`gh pr create --attach <file>` or, if the PR already exists,
+`gh pr edit <number> --attach <file>`. Never commit the video.
+
+If you cannot run the service, or record or upload the video, file the PR anyway
+and say why in the Verification section and to the user.
+
 End the description with the model name and harness that made the changes, for
 example `Created with <model> in <harness>.` Include subagent models that wrote
 part of the change. Use the human-readable model name reported by the harness,
