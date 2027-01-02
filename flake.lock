@@ -728,11 +728,11 @@
         "nixpkgs": "nixpkgs_6"
       },
       "locked": {
-        "lastModified": 1798907536,
-        "narHash": "sha256-Xe7lvyHC0AzPGt13227Mnwag1N6yeKzs3aBYDVBNJwc=",
+        "lastModified": 1798913084,
+        "narHash": "sha256-K4kkH0OpyhWl3WlhLqNTga4VOQuUHZvVW0xaP20dOyk=",
         "ref": "refs/heads/t3/nixos-module",
-        "rev": "5c5c54a2e17e61428e6b28467bfb0faa9c4b1135",
-        "revCount": 103,
+        "rev": "92fc97492e1ce1635f8b229befac20321930b041",
+        "revCount": 104,
         "type": "git",
         "url": "ssh://git@github.com/Oudwins/socialmemory.git"
       },
