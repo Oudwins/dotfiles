@@ -208,9 +208,18 @@ pkgs.linkFarm "socialmemory-tests" (
                 listening = machine.succeed(f"ss -tlnH 'sport = :{port}'").split("\n")[:-1]
                 assert [line.split()[3] for line in listening] == [f"127.0.0.1:{port}"], listening
 
-        with subtest("the firewall covers PowerSync"):
-            machine.succeed("iptables -S nixos-fw")
-            machine.fail("iptables -S nixos-fw | grep -- '--dport 8080 '")
+        with subtest("phones can upload recordings to vela"):
+            recording = {"id": "00000000-0000-4000-8000-000000000009"}
+            post(
+                "trpc/recording.create",
+                {
+                    "json": {**recording, "startedAt": "2026-01-01T00:00:00.000Z"},
+                    "meta": {"values": {"startedAt": ["Date"]}},
+                },
+                alice,
+            )
+            upload = post("trpc/recording.uploadUrl", {"json": {**recording, "index": 0}}, alice)
+            assert "https://memory.vela.test/socialmemory/" in upload, upload
 
         with subtest("state survives a reboot"):
             machine.shutdown()

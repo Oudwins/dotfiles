@@ -103,6 +103,7 @@ in
       # Phones upload recordings here directly, so they need the tailnet.
       STORAGE_ENDPOINT = "https://${config.my.services.socialmemory.subdomain}.vela.${config.my.domain}";
       STORAGE_BUCKET = serviceName;
+      TRANSCRIPTION_PROVIDER = "elevenlabs";
     };
   };
 
