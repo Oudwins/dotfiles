@@ -88,6 +88,7 @@
   "deviceOnboardingCompleted": true,
   "sidebarAutoSettleAfterDays": null,
   "idleCompaction": "onReturn",
+  "linkedEnvironmentsEnabled": true,
   "defaultThreadEnvMode": "worktree",
   "providerInstances": {
     "cursor": {

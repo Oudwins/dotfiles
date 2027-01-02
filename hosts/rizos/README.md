@@ -92,9 +92,11 @@ After the first deploy (or a reinstall):
 
 1. Point a Cloudflare DNS record for `*.r.<domain>` at rizos's tailnet IP.
 2. On boot and each `just deploy rizos`, `dotfiles-bootstrap` clones this repo
-   to `~/dotfiles` if missing or runs `git pull --ff-only` on the current branch.
-   It then runs `./updateSymlinks.sh --no-folding`. If the pull fails, it logs a
-   warning and restows the existing checkout (`journalctl -u dotfiles-bootstrap`).
+   to `~/dotfiles` if missing or resets it to GitHub, discarding local edits,
+   including settings apps save through the links. To keep one, commit it here.
+   It then runs `./updateSymlinks.sh --no-folding`. If GitHub can't be reached, it
+   logs a warning and restows the existing checkout
+   (`journalctl -u dotfiles-bootstrap`).
 3. Log the proxy's OAuth providers in again (`sudo cli-proxy-api -claude-login`
    and so on), or copy `/var/lib/cli-proxy-api/auth` from the old machine.
 4. Pair T3 Code: `t3 auth pairing create --base-url https://t3.r.<domain>` and
